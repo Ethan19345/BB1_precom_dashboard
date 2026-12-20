@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>BB1 Weekly Dashboard</title>
+<style>
+body{margin:0;background:#eef1f4;font:14px Arial,Helvetica,sans-serif;color:#2f353d;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.box{background:#fff;border-radius:6px;box-shadow:0 4px 18px rgba(0,0,0,.12);padding:28px 30px;width:340px}
+h1{font-size:18px;margin:0 0 4px}p{margin:0 0 18px;color:#6b7380;font-size:12.5px;line-height:1.45}
+input[type=password]{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #c9d0d8;border-radius:4px;font-size:14px}
+label{display:flex;gap:6px;align-items:center;font-size:12.5px;margin:10px 0 16px;color:#525a66}
+button{width:100%;padding:9px;border:0;border-radius:4px;background:#1f9fc0;color:#fff;font-size:14px;cursor:pointer}
+button:disabled{opacity:.6}#msg{min-height:18px;margin-top:10px;font-size:12.5px;color:#c00000}
+</style></head><body>
+<form class="box" id="f"><h1>BB1 Weekly Dashboard</h1>
+<p>CPP Topsides pre-commissioning. Data refreshed from PMS: <b id="at"></b>.<br>Enter the dashboard passphrase.</p>
+<input type="password" id="pw" autocomplete="current-password" placeholder="Passphrase" autofocus>
+<label><input type="checkbox" id="rem"> Remember on this device</label>
+<button id="go">Open dashboard</button><div id="msg"></div></form>
+<script>
+const ENC=/*__ENC__*/null;
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+document.getElementById('at').textContent=ENC.at?new Date(ENC.at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'not yet (report data only)';
+async function open_(pw){
+ const k0=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(ENC.salt),iterations:ENC.iter,hash:'SHA-256'},k0,{name:'AES-GCM',length:256},false,['decrypt']);
+ const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(ENC.iv)},key,b64(ENC.ct));
+ const html=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ document.open();document.write(html);document.close();
+}
+const K='bb1dash-pass';
+async function tryOpen(pw,remember){
+ const btn=document.getElementById('go'),msg=document.getElementById('msg');btn.disabled=true;msg.textContent='Opening…';
+ try{await open_(pw);try{if(remember)localStorage.setItem(K,pw)}catch(e){}}
+ catch(e){btn.disabled=false;msg.textContent='Wrong passphrase.';try{localStorage.removeItem(K)}catch(_){}}
+}
+document.getElementById('f').onsubmit=e=>{e.preventDefault();tryOpen(document.getElementById('pw').value,document.getElementById('rem').checked)};
+let saved=null;try{saved=localStorage.getItem(K)}catch(e){}if(saved)tryOpen(saved,true);
+</script></body></html>

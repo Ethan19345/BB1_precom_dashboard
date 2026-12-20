@@ -1,0 +1,67 @@
+name: Refresh BB1 dashboard from PMS
+
+on:
+  schedule:
+    - cron: '17 */4 * * *'      # every 4 hours (UTC 00:17, 04:17 ... = 07:17, 11:17, 15:17, 19:17, 23:17, 03:17 Bangkok)
+  workflow_dispatch:             # "Run workflow" button for a manual refresh
+  push:
+    branches: [main]
+    paths: ['base/**', 'tools/**', '.github/workflows/**']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q requests cryptography
+
+      - name: Pull PMS data
+        id: pull
+        continue-on-error: true
+        env:
+          PMS_USER: ${{ secrets.PMS_USER }}
+          PMS_PASS: ${{ secrets.PMS_PASS }}
+        run: python tools/pmspull.py live.json
+
+      - name: Build encrypted page
+        if: steps.pull.outcome == 'success' || github.event_name != 'schedule'
+        env:
+          BASE_PRIVATE_KEY: ${{ secrets.BASE_PRIVATE_KEY }}
+          DASH_PASS: ${{ secrets.DASH_PASS }}
+        run: |
+          LIVE=live.json; [ -f live.json ] || LIVE=-
+          python tools/bb1crypt.py site base/dashboard.sealed "$LIVE" tools/loader.html site/index.html
+          rm -f live.json
+          touch site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.pull.outcome == 'success' || github.event_name != 'schedule'
+        with:
+          path: site
+
+      - name: Publish
+        id: deploy
+        if: steps.pull.outcome == 'success' || github.event_name != 'schedule'
+        uses: actions/deploy-pages@v4
+
+      - name: Report PMS failure
+        if: steps.pull.outcome != 'success'
+        run: |
+          echo "::error::PMS pull failed - the page keeps the previous data. Open the 'Pull PMS data' step for the reason."
+          exit 1
