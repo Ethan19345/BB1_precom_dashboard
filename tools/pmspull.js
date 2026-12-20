@@ -12,7 +12,7 @@ function __bb1PmsPull(dry){return (async()=>{
  const F=window.__origFetch||window.fetch;
  const get=async(path,sort,cols)=>{const r=await F(location.origin+path,{method:'POST',headers:{'Authorization':'Bearer '+tok,'Content-Type':'application/json','dateformat':(localStorage.getItem('DATE_FORMAT_CLIENT')||'').replace(/"/g,'')},body:JSON.stringify(body(sort,cols))});
   if(r.status===401){const e=new Error('signed out');e.relogin=1;throw e}
-  if(!r.ok)throw new Error(path.split('/').pop()+' answered HTTP '+r.status);return (await r.json()).data||[]};
+  if(!r.ok)throw new Error(path.split('/').pop()+' answered HTTP '+r.status);const j=await r.json();return Array.isArray(j)?j:(j.data||[])};
  const ok=s=>typeof s==='string'&&s.startsWith('CPPT-')&&!s.startsWith('CPPT-00');
  try{
   say('BB1: reading checksheets from PMS...');
@@ -25,13 +25,16 @@ function __bb1PmsPull(dry){return (async()=>{
   say('BB1: reading certificates...');
   const CC=['PrecomSubSystem','DisciplineCode','CertificateName','ActualFinishDate'];
   const ct=(await get('/api/SystemCompletion/LoadCertificateListSummary','PrecomSubSystem asc',CC)).filter(r=>r.CertificateName&&ok(r.PrecomSubSystem)).map(r=>CC.map(k=>r[k]??null));
+  say('BB1: reading FTPs...');
+  const FC=['subSystemNo','tagNo','tagDescription','disciplineCode','progress','completeDate','planStart','planFinish'];
+  const ftp=(await get('/api/SystemCompletion/LoadFTPListSummary','SubSystemNo asc',['TagNo'])).filter(r=>r.tagNo&&ok(r.subSystemNo)).map(r=>FC.map(k=>r[k]??null));
   const at=new Date(),p=n=>String(n).padStart(2,'0');
-  const out={source:'BB1 PMS live',version:1,at:at.toISOString(),counts:{checksheets:itr.length,punch_open:pl.length,punch_all:plAll.length,certificates:ct.length},itr,pl,ct};
+  const out={source:'BB1 PMS live',version:2,at:at.toISOString(),counts:{checksheets:itr.length,punch_open:pl.length,punch_all:plAll.length,certificates:ct.length,ftp_rows:ftp.length,ftps:new Set(ftp.map(r=>r[1])).size},itr,pl,ct,ftp};
   const txt=JSON.stringify(out);
   if(dry){say('BB1: test run, nothing saved');return Object.assign({bytes:txt.length},out.counts)}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));
   a.download=`BB1 PMS live ${at.getFullYear()}${p(at.getMonth()+1)}${p(at.getDate())}-${p(at.getHours())}${p(at.getMinutes())}.json`;document.body.appendChild(a);a.click();a.remove();
-  say(`BB1: saved "${a.download}" - ${itr.length} checksheets, ${pl.length} open punch, ${ct.length} certificates. Now click "Load PMS data" in the dashboard.`);
+  say(`BB1: saved "${a.download}" - ${itr.length} checksheets, ${pl.length} open punch, ${ct.length} certificates, ${ftp.length} FTP rows. Now click "Load PMS data" in the dashboard.`);
   return out.counts;
  }catch(e){if(e.relogin)return relogin('PMS signed you out');say('BB1 PMS pull failed: '+e.message+' - reload PMS, sign in again and retry.');return 'error '+e.message}
 })()}
