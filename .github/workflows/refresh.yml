@@ -38,9 +38,9 @@ jobs:
           LIVE=base/live.sealed; [ -f "$LIVE" ] || LIVE=-
           python tools/bb1crypt.py site base/dashboard.sealed "$LIVE" tools/loader.html site/index.html
           touch site/.nojekyll
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
       - name: Publish
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
