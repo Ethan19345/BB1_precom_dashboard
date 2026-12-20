@@ -23,7 +23,7 @@ function __bb1PmsPull(dry){return (async()=>{
   const plAll=(await get('/api/PrecomChecksheet/LoadPunchListSummary','SubSystemNo asc',PC)).filter(r=>r.PunchListNo&&ok(r.SubSystemNo));
   const pl=plAll.filter(r=>String(r.Status)==='0').map(r=>PC.slice(0,9).map(k=>k==='DefectDescription'?String(r[k]||'').replace(/\s+/g,' ').slice(0,200):(r[k]??null)));
   say('BB1: reading certificates...');
-  const CC=['PrecomSubSystem','DisciplineCode','CertificateName','ActualFinishDate'];
+  const CC=['PrecomSubSystem','DisciplineCode','CertificateName','ActualFinishDate','PlanFinishDate'];
   const ct=(await get('/api/SystemCompletion/LoadCertificateListSummary','PrecomSubSystem asc',CC)).filter(r=>r.CertificateName&&ok(r.PrecomSubSystem)).map(r=>CC.map(k=>r[k]??null));
   say('BB1: reading FTPs...');
   const FC=['subSystemNo','tagNo','tagDescription','disciplineCode','progress','completeDate','planStart','planFinish'];
