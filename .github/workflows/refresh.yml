@@ -5,7 +5,7 @@ name: Publish BB1 dashboard
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, lqp]
     paths: ['base/**', 'tools/**', '.github/workflows/**']
 
 permissions:
@@ -14,7 +14,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -24,7 +24,7 @@ jobs:
     env:
       CF_ON: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     environment:
-      name: github-pages
+      name: ${{ github.ref_name == 'main' && 'github-pages' || 'lqp-preview' }}
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
@@ -48,10 +48,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           npx --yes wrangler@4 pages project create bb1ptscmc-precom --production-branch=main >/dev/null 2>&1 || true
-          npx --yes wrangler@4 pages deploy site --project-name=bb1ptscmc-precom --branch=main --commit-dirty=true
+          # branch lqp = preview only (https://lqp.bb1ptscmc-precom.pages.dev); main = live
+          npx --yes wrangler@4 pages deploy site --project-name=bb1ptscmc-precom --branch=${{ github.ref_name }} --commit-dirty=true
       - uses: actions/upload-pages-artifact@v4
+        if: ${{ github.ref_name == 'main' }}
         with:
           path: site
       - name: Publish
+        if: ${{ github.ref_name == 'main' }}
         id: deploy
         uses: actions/deploy-pages@v5
