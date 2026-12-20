@@ -118,9 +118,13 @@ for k, b in sorted(IB.items()):
         precom.append(dict(sub=sub, desc=SD.get(sub, ''), disc=disc, cc=ccstat(k), var=var, n2c=plan, rvc='', tot=tot, rem=rem, wk=wk, act=act, nxt=nxt, conc='', pic='', subc=subc,
                            short=max(0, wk - act), listed=listed, pcdac=st, pcdac_date=pc['a'] if pc else '',
                            pcdac_note=(f"PC-DAC signed {pc['a']}" if pc and pc['a'] else 'PC-DAC not signed') + (' – ' + ', '.join(why) if why else '')))
-    if wk or act or nxt:
+    if True:   # every package, so every discipline shows on the tile (0 when nothing planned)
         itrb_kpi.append(dict(sub=sub, disc=disc, subc=subc.split(' / ')[0] if subc else '', wk=wk, act=act, short=max(0, wk - act), nxt=nxt,
                              ccs={'Completed': 'Full CC-DAC', 'Partial': 'Partial CC-DAC'}.get(ccstat(k), '')))
+# ITR-B weekly plan KPI by subsystem + discipline package (user 20-Dec-26): package weekly plan = its open ITR-B planned this week or overdue,
+# + ITR-B done this week that were planned this week; card, discipline tile, Precom Analysis and Precom Summary all use this one rule
+K['itrb_t'] = sum(r['wk'] for r in itrb_kpi); K['itrb_a'] = sum(r['act'] for r in itrb_kpi); K['itrb_next'] = sum(r['nxt'] for r in itrb_kpi)
+K['itrb_pk'] = sum(1 for r in itrb_kpi if r['wk']); K['itrb_pk_done'] = sum(1 for r in itrb_kpi if r['wk'] and r['act'] >= r['wk'])
 precom.sort(key=lambda r: (r['listed'] != 'Active (plan / next week / delay)', r['n2c'] or '9999', r['sub'], r['disc']))
 # Precom Analysis pies (same rules as CPP; plan = schedule pre-commissioning finish since LQP has no revised plan yet)
 precom_pie = []
@@ -274,7 +278,7 @@ cfg = dict(
            dict(base='precom_pies', optdel='chips_default'), dict(base='rundown', Title='BB1 – LQP Rundown Chart'),
            dict(base='ftp_prog'), dict(base='precom_sum')],
     cards=[dict(Row=1, Order=1, Label='CC-DAC', Value='{cc_a} / {cc_t}', Sub='signed / planned this week', Show='Y'),
-           dict(Row=1, Order=2, Label='ITR-B (all)', Value='{itrb_a} / {itrb_t}', Sub='done / planned this week', Show='Y'),
+           dict(Row=1, Order=2, Label='ITR-B (all)', Value='{itrb_a} / {itrb_t}', Sub='done / weekly plan · {itrb_pk_done:num} of {itrb_pk:num} subsystem-disc. done', Show='Y'),
            dict(Row=1, Order=3, Label='ITR-A (all)', Value='{itra_a:num} / {itra_t:num}', Sub='done / planned this week', Show='Y'),
            dict(Row=1, Order=4, Label='Punch open', Value='A {punch_a:num}', Sub='B {punch_b:num}', Show='Y'),
            dict(Row=2, Order=1, Label='ITR-B done', Value='{itrb_pct:pct}', Sub='{itrb_rem:num} open of {itrb_tot:num}', Show='Y'),
