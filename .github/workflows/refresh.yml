@@ -36,6 +36,7 @@ jobs:
         env:
           BASE_PRIVATE_KEY: ${{ secrets.BASE_PRIVATE_KEY }}
           DASH_PASS: ${{ secrets.DASH_PASS }}
+          EDIT_KEY: ${{ secrets.EDIT_KEY }}
         run: |
           LIVE=base/live.sealed; [ -f "$LIVE" ] || LIVE=-
           python tools/bb1crypt.py site base/dashboard.sealed "$LIVE" tools/loader.html site/index.html

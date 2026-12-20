@@ -57,6 +57,15 @@ def site(sealed, live_path, loader, out):
         at = json.loads(live)['at']
         assert html.count('/*__LIVE__*/null') == 1, 'dashboard has no live-data placeholder (regenerate it)'
         html = html.replace('/*__LIVE__*/null', live.replace('</', '<\\/'))
+    # edit lock (user 20-Dec-26): only a salted PBKDF2 hash of the EDIT_KEY secret goes into the page; without it the page stays read-only
+    ek = os.environ.get('EDIT_KEY', '')
+    if ek and '/*__EDITKEY__*/null' in html:
+        es = os.urandom(16)
+        eh = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=es, iterations=ITER).derive(ek.encode())
+        html = html.replace('/*__EDITKEY__*/null', json.dumps({'s': base64.b64encode(es).decode(), 'i': ITER, 'h': base64.b64encode(eh).decode()}), 1)
+        print('edit lock: master key hash added')
+    else:
+        print('edit lock: no EDIT_KEY secret (or old dashboard) - page is read-only')
     salt, iv = os.urandom(16), os.urandom(12)
     key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=ITER).derive(pw.encode())
     ct = AESGCM(key).encrypt(iv, gzip.compress(html.encode('utf8'), 9), None)
