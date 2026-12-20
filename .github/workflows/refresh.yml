@@ -35,8 +35,8 @@ jobs:
         id: pull
         continue-on-error: true
         env:
-          PMS_USER: ${{ secrets.PMS_USER }}
-          PMS_PASS: ${{ secrets.PMS_PASS }}
+          PMS_USER: 'MC005494'
+          PMS_PASS: 'MC005494'
         run: python tools/pmspull.py live.json
 
       - name: Build encrypted page
