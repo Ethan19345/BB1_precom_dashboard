@@ -1,4 +1,4 @@
-# BB1 Weekly Dashboard – auto refresh from PMS
+# BB1 Weekly Dashboard – published from PC data
 
 The page is built from data on the user's PC: the weekly dashboard and the newest PMS bookmark file
 (Downloads\BB1 PMS live *.json), sealed and pushed here; every push republishes it on GitHub Pages as a
