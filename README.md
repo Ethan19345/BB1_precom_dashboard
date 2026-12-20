@@ -1,13 +1,12 @@
 # BB1 Weekly Dashboard – auto refresh from PMS
 
-Every 4 hours GitHub Actions signs in to PMS, pulls the CPP Topsides checksheets, open punch list and
-certificates, merges them into the weekly dashboard and publishes it on GitHub Pages as a
+The page is built from data on the user's PC: the weekly dashboard and the newest PMS bookmark file
+(Downloads\BB1 PMS live *.json), sealed and pushed here; every push republishes it on GitHub Pages as a
 passphrase-protected page. **No readable project data is stored in this repository.**
 
 | Path | What |
 |---|---|
 | `base/dashboard.sealed` | weekly dashboard (from the Mr. Hai report), encrypted with `keys/base_public.pem` |
-| `tools/pmspull.py` | PMS pull (same data as the dashboard bookmark) |
 | `tools/bb1crypt.py` | seal the weekly dashboard / build the encrypted page |
 | `tools/loader.html` | passphrase page that opens the dashboard in the browser |
 | `.github/workflows/refresh.yml` | schedule (every 4 h), manual "Run workflow", and run on every new weekly dashboard |
@@ -15,8 +14,6 @@ passphrase-protected page. **No readable project data is stored in this reposito
 ## Secrets (Settings → Secrets and variables → Actions)
 | Name | Value |
 |---|---|
-| `PMS_USER` | PMS user name |
-| `PMS_PASS` | PMS password (update it here whenever you change it in PMS) |
 | `DASH_PASS` | passphrase viewers type to open the dashboard (≥ 8 characters) |
 | `BASE_PRIVATE_KEY` | full text of `BASE_PRIVATE_KEY.txt` (including the BEGIN/END lines) |
 

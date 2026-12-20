@@ -7,7 +7,8 @@ The repository never holds readable project data:
                            passphrase (DASH_PASS secret, PBKDF2-SHA256), opened in the browser.
 
   python tools/bb1crypt.py seal <dashboard.html> <keys/base_public.pem> <base/dashboard.sealed>
-  python tools/bb1crypt.py site <base/dashboard.sealed> <live.json|-> <tools/loader.html> <out/index.html>
+  python tools/bb1crypt.py seal <BB1 PMS live ....json> <keys/base_public.pem> <base/live.sealed>
+  python tools/bb1crypt.py site <base/dashboard.sealed> <base/live.sealed|live.json|-> <tools/loader.html> <out/index.html>
         env BASE_PRIVATE_KEY, DASH_PASS
 """
 import base64, gzip, json, os, struct, sys
@@ -51,7 +52,8 @@ def site(sealed, live_path, loader, out):
     html = unseal(sealed)
     at = None
     if live_path != '-' and os.path.exists(live_path):
-        live = open(live_path, encoding='utf8').read()
+        live = unseal(live_path) if live_path.endswith('.sealed') else open(live_path, encoding='utf8').read()
+        assert json.loads(live).get('source') == 'BB1 PMS live', 'not a BB1 PMS live file'
         at = json.loads(live)['at']
         assert html.count('/*__LIVE__*/null') == 1, 'dashboard has no live-data placeholder (regenerate it)'
         html = html.replace('/*__LIVE__*/null', live.replace('</', '<\\/'))
