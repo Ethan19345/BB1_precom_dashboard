@@ -9,6 +9,8 @@ passphrase-protected page. **No readable project data is stored in this reposito
 | `base/dashboard.sealed` | weekly dashboard (from the Mr. Hai report), encrypted with `keys/base_public.pem` |
 | `tools/bb1crypt.py` | seal the weekly dashboard / build the encrypted page |
 | `tools/loader.html` | passphrase page that opens the dashboard in the browser |
+| `tools/template.html` | page code (no data): the workflow takes the page code from here and only the data blocks from `base/dashboard.sealed`, so page fixes go online without a new weekly build |
+| `base/database.sealed` | daily CPP database zip; its newest CCDAC-Walkdown snapshot gives the CC-DAC status used for the CC-DAC Plan remark |
 | `.github/workflows/refresh.yml` | schedule (every 4 h), manual "Run workflow", and run on every new weekly dashboard |
 
 ## Secrets (Settings → Secrets and variables → Actions)

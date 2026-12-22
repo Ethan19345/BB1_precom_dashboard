@@ -39,7 +39,8 @@ jobs:
           EDIT_KEY: ${{ secrets.EDIT_KEY }}
         run: |
           LIVE=base/live.sealed; [ -f "$LIVE" ] || LIVE=-
-          python tools/bb1crypt.py site base/dashboard.sealed "$LIVE" tools/loader.html site/index.html
+          DB=base/database.sealed; [ -f "$DB" ] || DB=-
+          python tools/bb1crypt.py site base/dashboard.sealed "$LIVE" tools/loader.html site/index.html "$DB" tools/template.html
           touch site/.nojekyll
       - name: Publish to Cloudflare Pages (https://bb1ptscmc-precom.pages.dev)
         if: ${{ env.CF_ON == 'true' }}

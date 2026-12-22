@@ -9,9 +9,14 @@ The repository never holds readable project data:
   python tools/bb1crypt.py seal <dashboard.html> <keys/base_public.pem> <base/dashboard.sealed>
   python tools/bb1crypt.py seal <BB1 PMS live ....json> <keys/base_public.pem> <base/live.sealed>
   python tools/bb1crypt.py site <base/dashboard.sealed> <base/live.sealed|live.json|-> <tools/loader.html> <out/index.html>
+        [<base/database.sealed|-> [<tools/template.html>]]
         env BASE_PRIVATE_KEY, DASH_PASS
+        database.sealed (daily CPP database zip): its newest CCDAC-Walkdown snapshot gives the CC-DAC status per
+        subsystem + discipline (placeholder /*__GSCC__*/null; CC-DAC Plan remark, user 22-Dec-26).
+        template.html: the page code is taken from the repo template and only the data blocks
+        (DATA / CONFIG / LQPDATA) from the sealed dashboard, so page fixes go online without a new weekly build.
 """
-import base64, gzip, json, os, struct, sys
+import base64, csv, gzip, io, json, os, re, struct, sys, zipfile
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -32,7 +37,7 @@ def seal(html_path, pub_path, out_path):
     print('sealed', os.path.getsize(out_path), 'bytes')
 
 
-def unseal(path):
+def unseal_bytes(path):
     pem = os.environ.get('BASE_PRIVATE_KEY', '').encode()
     if not pem.strip():
         sys.exit('::error::BASE_PRIVATE_KEY secret is not set')
@@ -42,14 +47,82 @@ def unseal(path):
     n = struct.unpack('>H', b[5:7])[0]
     key = priv.decrypt(b[7:7 + n], OAEP)
     iv, ct = b[7 + n:19 + n], b[19 + n:]
-    return gzip.decompress(AESGCM(key).decrypt(iv, ct, MAGIC)).decode('utf8')
+    return gzip.decompress(AESGCM(key).decrypt(iv, ct, MAGIC))
 
 
-def site(sealed, live_path, loader, out):
+def unseal(path):
+    return unseal_bytes(path).decode('utf8')
+
+
+def _iso(s):
+    s = (s or '').strip()
+    m = re.match(r'(\d{4})-(\d\d)-(\d\d)', s) or None
+    if m: return f'{m[1]}-{m[2]}-{m[3]}'
+    m = re.match(r'(\d{1,2})/(\d{1,2})/(\d{4})', s)
+    return f'{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}' if m else ''
+
+
+def gscc(db_path):
+    """CC-DAC status per subsystem + discipline from the newest CCDAC-Walkdown 'Dossier Submission Register' snapshot."""
+    z = zipfile.ZipFile(io.BytesIO(unseal_bytes(db_path)))
+    names = [n for n in z.namelist() if re.search(r'CCDAC-Walkdown/(\d{8})/Dossier Submission Register\.csv$', n.replace('\\', '/'))]
+    if not names: print('database: no CCDAC-Walkdown snapshot'); return None
+    n = max(names, key=lambda n: re.search(r'/(\d{8})/', n.replace('\\', '/'))[1])
+    day = re.search(r'/(\d{8})/', n.replace('\\', '/'))[1]
+    rows = list(csv.reader(io.StringIO(z.read(n).decode('utf-8-sig'))))
+    hi = next(i for i, r in enumerate(rows) if r and r[0].strip() == 'Subsystem')
+    h = [c.strip() for c in rows[hi]]
+    ix = lambda name, start=0: next((i for i in range(start, len(h)) if h[i] == name), None)
+    cs = next((ix(x) for x in ('CC Dossier Status', 'DAC Completed', 'CSSC Completed') if ix(x) is not None), None)
+    sd, wd = ix('Discipline'), ix('Status WalkDown')
+    ac = ix('Actual Finish Date', cs or 0)
+    out = []
+    g = lambda r, i: r[i].strip() if i is not None and i < len(r) else ''
+    for r in rows[hi + 1:]:
+        s = g(r, 0)
+        if not re.fullmatch(r'\d{1,2}\.\d{1,2}', s): continue
+        a, b = s.split('.'); s = f'{int(a):02d}.{b.ljust(2, "0")}'
+        out.append([s, g(r, sd), g(r, wd), g(r, cs), _iso(g(r, ac))])
+    print('database: CC-DAC status of', len(out), 'rows from the', day, 'Google Sheet snapshot')
+    return {'date': day, 'rows': out}
+
+
+def _span(html, marker):
+    i = html.index(marker) + len(marker)
+    if html.startswith('null', i): return i, i + 4
+    if html.startswith('/*__', i): return i, html.index('*/null', i) + 6   # placeholder never filled
+    _, j = json.JSONDecoder().raw_decode(html, i)
+    return i, j
+
+
+def retemplate(html, tpl_path):
+    """page code from tools/template.html, data blocks from the sealed dashboard."""
+    tpl = open(tpl_path, encoding='utf8').read()
+    for marker, ph in (('const DATA=', '/*__DATA__*/null'), ('const LQPDATA=', '/*__LQP__*/null'), ('const CONFIG=', '/*__CONFIG__*/null')):
+        assert tpl.count(ph) == 1, 'template placeholder missing: ' + ph
+        if marker not in html: continue
+        i, j = _span(html, marker)
+        tpl = tpl.replace(ph, html[i:j], 1)
+    print('page code from', tpl_path)
+    return tpl
+
+
+def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
     pw = os.environ.get('DASH_PASS', '')
     if len(pw) < 8:
         sys.exit('::error::DASH_PASS secret missing or shorter than 8 characters')
     html = unseal(sealed)
+    if tpl_path and os.path.exists(tpl_path):
+        try:
+            html = retemplate(html, tpl_path)
+        except Exception as e:   # keep the sealed page as it is
+            print('::warning::repo template not used:', type(e).__name__, e)
+    if db_path not in ('-', '') and os.path.exists(db_path) and '/*__GSCC__*/null' in html:
+        try:
+            g = gscc(db_path)
+            if g: html = html.replace('/*__GSCC__*/null', json.dumps(g, ensure_ascii=False).replace('</', '<\\/'), 1)
+        except Exception as e:   # a bad snapshot must not stop the page
+            print('::warning::CC-DAC Google Sheet status not added:', type(e).__name__, e)
     at = None
     if live_path != '-' and os.path.exists(live_path):
         live = unseal(live_path) if live_path.endswith('.sealed') else open(live_path, encoding='utf8').read()
@@ -83,7 +156,7 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a and a[0] == 'seal' and len(a) == 4:
         seal(*a[1:])
-    elif a and a[0] == 'site' and len(a) == 5:
+    elif a and a[0] == 'site' and 5 <= len(a) <= 7:
         site(*a[1:])
     else:
         sys.exit(__doc__)
