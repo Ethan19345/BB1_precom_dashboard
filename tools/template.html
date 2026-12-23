@@ -307,11 +307,14 @@ function tsSave(id){try{localStorage.setItem('bb1dash-tbl-'+id,JSON.stringify(TS
 const PG={};
 function pageCols(p){const all=CONFIG.columns.filter(c=>c.Table===p.Id);const S=tsOf(p.Id);const hs=all.map(c=>c.Header);
  const ord=S.order.filter(h=>hs.includes(h)).concat(hs.filter(h=>!S.order.includes(h)));return {all,ord,vis:ord.filter(h=>!S.hidden.includes(h)).map(h=>all.find(c=>c.Header===h))}}
+/* filter list order (user 23-Dec-26): numbers and dates ascending by their value, blanks last, text A-Z */
+const fsort=(x,y,a,b)=>{if(a==='')return b===''?0:1;if(b==='')return -1;const nx=typeof x==='number'?x:/^-?\d+(\.\d+)?$/.test(String(x).trim())?+x:NaN,ny=typeof y==='number'?y:/^-?\d+(\.\d+)?$/.test(String(y).trim())?+y:NaN;if(!isNaN(nx)&&!isNaN(ny))return nx-ny;
+ const dx=/^\d{4}-\d\d-\d\d/.test(String(x)),dy=/^\d{4}-\d\d-\d\d/.test(String(y));if(dx&&dy)return String(x).localeCompare(String(y));if(dx!==dy)return dx?-1:1;return String(a).localeCompare(String(b),undefined,{numeric:true})};
 const fv=(c,r)=>{const v=c.Field?r[c.Field]:'';const f=String(c.Format||'');return v==null?'':(/date/.test(f)?dshow(v):String(v))};
 function pageRows(p){const S=tsOf(p.Id);const{all}=pageCols(p);let r=rowsOf(p.Dataset,p['Row filter']);
  if(DRILL&&DRILL.page===p.Id)r=r.filter(x=>DRILL.keys.has(x.sub+'|'+x.disc));
  Object.entries(S.f).forEach(([h,F])=>{const c=all.find(x=>x.Header===h);if(!c||!F)return;r=r.filter(x=>{const v=fv(c,x);if(F.vals&&!F.vals.includes(v))return false;if(F.q&&!v.toLowerCase().includes(F.q.toLowerCase()))return false;return true})});
- if(S.s){const c=all.find(x=>x.Header===S.s.h);if(c){const k=x=>{const v=c.Field?x[c.Field]:'';return v==null?'':v};r.sort((a,b)=>{const x=k(a),y=k(b);const n=(typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y),undefined,{numeric:true});return S.s.d*n})}}
+ if(S.s){const c=all.find(x=>x.Header===S.s.h);if(c){const k=x=>{const v=c.Field?x[c.Field]:'';return v==null?'':v};r.sort((a,b)=>{const x=k(a),y=k(b);const n=fsort(x,y,String(x),String(y));const _u=(undefined,{numeric:true});return S.s.d*n})}}
  return r}
 function pageHTML(p){const S=tsOf(p.Id);const{vis}=pageCols(p);const r=pageRows(p);PG[p.Id]=r;const nf=Object.values(S.f).filter(Boolean).length;
  const fixed=Object.keys(S.w).length>0;const tw=fixed?vis.reduce((a,c)=>a+(+S.w[c.Header]||120),0):0;
@@ -330,7 +333,7 @@ function place(m,el){const b=el.getBoundingClientRect();m.style.display='block';
 document.addEventListener('click',ev=>{const t=ev.target;
  if(t.dataset&&t.dataset.thm){ev.stopPropagation();const id=t.dataset.pg,h=t.dataset.thm;const p=CONFIG.pages.find(x=>x.Id===id);const c=CONFIG.columns.find(x=>x.Table===id&&x.Header===h);const S=tsOf(id);
   const S0=Object.assign({},S.f);delete S0[h];const base=(()=>{const keep=S.f;S.f=S0;const r=pageRows(p);S.f=keep;return r})();
-  const vals=[...new Set(base.map(x=>fv(c,x)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));const F=S.f[h]||{};
+  const RAW=new Map();base.forEach(x=>{const d=fv(c,x);if(!RAW.has(d))RAW.set(d,c.Field?x[c.Field]:'')});const vals=[...RAW.keys()].sort((a,b)=>fsort(RAW.get(a),RAW.get(b),a,b));const F=S.f[h]||{};
   const m=$('#thmenu');m.innerHTML=`<div class="it" data-sort="1">Sort A → Z / smallest first</div><div class="it" data-sort="-1">Sort Z → A / largest first</div><hr style="border:0;border-top:1px solid #edf0f3">
    <input type="text" id="tmq" placeholder="Search… (list narrows as you type)" value=""><div style="display:flex;gap:8px;margin-bottom:4px"><a href="#" id="tmall">Select all</a><a href="#" id="tmnone">Clear</a></div>
    <div class="vals">${vals.map(v=>`<label><input type="checkbox" value="${esc(v)}" ${!F.vals||F.vals.includes(v)?'checked':''}> ${esc(v===''?'(blank)':v.length>60?v.slice(0,60)+'…':v)}</label>`).join('')}</div>
@@ -490,15 +493,22 @@ function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;
  DATA.cc.forEach(r=>{const k=r.sub+'|'+r.disc,old=String(r.remark||'');
   if(r.remark_man==null)r.remark_man=manLines(old);
   const g=G[k];let st=g?gsStatus(g):(CCST.find(s=>old.startsWith(s))||(r.band==='Completed'?'DAC Completed.':r.band==='Signed (partial)'?'Partial DAC.':'Not WD yet.'));
-  if(g&&g.act&&/^20(2[5-9])-\d\d-\d\d$/.test(g.act)&&!r.act&&/Completed|Partial/.test(st))r.act=g.act;
+  if(g){const sg=/Completed|Partial/.test(st);r.act=sg&&g.act&&/^20(2[5-9])-\d\d-\d\d$/.test(g.act)?g.act:(sg?r.act:'')}
+  /* Band = Google Sheet only (user 23-Dec-26): Completed / Signed (partial) from its CC-DAC status, else Current CC-DAC plan vs the shown week */
+  {const ws=DATA.meta.ws,we=DATA.meta.we,ne=we?new Date(Date.parse(we+'T00:00:00Z')+7*864e5).toISOString().slice(0,10):'';
+   r.band=/^(DAC|CSSC) Completed/.test(st)?'Completed':/^Partial/.test(st)?'Signed (partial)':!r.plan?'':r.plan<ws?'Backlog':r.plan<=we?'This week':r.plan<=ne?'Next week':'Later'}
   const ty=A[k]||{},rem=Object.keys(ty).sort().map(t=>ty[t]+' '+t).join(', '),pa=P[k]||0,closed=/Completed\.$/.test(st)&&!/Partial/.test(st);
   const parts=[st];if(rem)parts.push('Remaining '+rem+'.');
   if(/^Partial/.test(st)&&r.act&&DONE[k]){const n=DONE[k].filter(d=>d>r.act.slice(0,10)).length;if(n)parts.push('Completed '+n+' ITR-A.')}
   if(pa)parts.push(pa+' Punch A to close.');
+  {const pk='CPPT-'+String(r.sub).replace('.','-')+'|'+r.disc;if(PMSCC&&pk in PMSCC)parts.push(PMSCC[pk]?'PMS (CMS): CC-DAC signed '+dshow(PMSCC[pk])+'.':'PMS (CMS): CC-DAC not signed.')}
   if(!closed){const wdDone=/^WD Done|^Partial/.test(st),ok=!rem&&!pa;parts.push(wdDone?(ok?'Ready for DAC signing.':'Not ready for DAC signing.'):(ok?'Ready for WD.':'Not ready for WD.'))}
   r.remark_auto=parts.join(' ');r.cc_status=st.replace(/\.$/,'');
   r.remark=[r.remark_auto,r.remark_man].filter(Boolean).join('\n')});
- if(GSCC&&GSCC.date)DATA.meta.gscc=GSCC.date}
+ if(GSCC&&GSCC.date)DATA.meta.gscc=GSCC.date;
+  /* CC-DAC achieved this week = rows whose Actual (Google Sheet actual finish date, status Completed / Partial) is in the shown week (user 23-Dec-26) */
+  if(DATA.kpi){const ws=DATA.meta.ws,we=DATA.meta.we;DATA.kpi.cc_a=DATA.cc.filter(ccWk).length}}
+let PMSCC=null;const ccWk=r=>{const ws=DATA.meta.ws,we=DATA.meta.we,a=String(r.act||'').slice(0,10);return a&&a>=ws&&a<=we&&/^(Completed|Signed)/.test(r.band)};
 
 function applyLive(L){
  const kk=(s,d)=>s+'|'+d,grp=(a,f)=>{const m={};a.forEach(x=>{(m[f(x)]=m[f(x)]||[]).push(x)});return m};
@@ -552,10 +562,8 @@ function applyLive(L){
    DATA.meta.rolled={ws:DATA.meta.ws,we:DATA.meta.we,week:DATA.meta.week,today:ld};DATA.meta.ws=mon;DATA.meta.we=we;DATA.meta.week=`Week ${wn} (${f(mon)} to ${f(we)}-${we.slice(2,4)})`;
    const PRE=grp(IT.filter(x=>x.type.endsWith('-B')&&x.sc==='PTSCMC'&&x.c&&x.c<mon),x=>kk(x.sub,x.disc));DATA.precom.forEach(r=>{r.pre=(PRE[kk(r.sub,r.disc)]||[]).length});
    const C2=CT.filter(c=>/CC-DAC$/.test(c.name)),SGC={};C2.forEach(c=>{if(c.a)SGC[kk(c.sub,c.disc)]=c.a});const ck2=r=>kk('CPPT-'+String(r.sub).replace('.','-'),r.disc);
-   DATA.cc.forEach(r=>{if(!r._ob)r._ob=r.band;const sg=SGC[ck2(r)];if(/Completed|Signed/.test(r._ob)&&(!r.act||r.act<mon))return;
-    r.band=sg&&sg<=we?'Signed (PMS)':!r.plan?r._ob:r.plan<mon?'Backlog':r.plan<=we?'This week':r.plan<=ne?'Next week':'Later'});
-   K.cc_t=DATA.cc.filter(r=>r.plan&&r.plan>=mon&&r.plan<=we&&!(r.act&&r.act<mon)).length;K.cc_a=C2.filter(c=>c.a&&c.a>=mon&&c.a<=we).length;
-   K.cc_next=DATA.cc.filter(r=>r.plan&&r.plan>=nm&&r.plan<=ne&&!SGC[ck2(r)]).length;
+   K.cc_t=DATA.cc.filter(r=>r.plan&&r.plan>=mon&&r.plan<=we&&!(r.act&&r.act<mon)).length;
+   K.cc_next=DATA.cc.filter(r=>r.plan&&r.plan>=nm&&r.plan<=ne&&!/^(Completed|Signed)/.test(r.band)).length;
    const mp={};(L.ftp||[]).forEach(a=>{const no=String(a[1]||'').split('-').slice(-2,-1)[0];const v=+a[4]||0;mp[no]=Math.max(mp[no]||0,v>1.0001?v/100:v)});
    let st=0,sa=0,sp=0;(DATA.ftp||[]).forEach(x=>{if(x._p0==null){x._p0=x.p0;x._p=x.p}x.p0=x._p;if(x.no in mp)x.p=Math.max(x._p,mp[x.no]);x.act=Math.max(0,x.p-x.p0);if(x.steps){st+=x.steps;sa+=x.steps*x.act;sp+=x.steps*x.p}});
    if(st){K.ftp_act=sa/st;K.ftp_p=sp/st}
@@ -594,6 +602,7 @@ function applyLive(L){
    const po=PO[k]||[],ao=po.filter(x=>x.cat==='A').length,bo=po.filter(x=>x.cat==='B').length;t.at=t.at-t.ao+ao;t.bt=t.bt-t.bo+bo;t.ao=ao;t.bo=bo;if(k in SG)t.pcdac=SG[k]||'';
    const op=t.tot-t.done;t.late=t.pcdac?(b||[]).filter(x=>x.c&&x.c>t.pcdac).map(x=>`${x.tag} ${x.type} (${dshow(x.c)})`).slice(0,12):[];
    t.st=t.pcdac?(op===0&&(!last||last<=t.pcdac)&&ao+bo===0?'Full':'Partial'):op===0&&ao+bo===0?'Ready for DAC':t.date&&t.date<cd?'Delay':'Not yet'})}
+ PMSCC={};CT.filter(c=>/CC-DAC$/.test(c.name)).forEach(c=>{const k=c.sub+'|'+c.disc;if(!(k in PMSCC)||c.a)PMSCC[k]=c.a||''});
  ccRemarks(IT);
  DATA.meta.live=L.at;DATA.meta.live_counts=L.counts;
 }
@@ -630,7 +639,7 @@ function tileHTML(t){const o=opts(t.Options),ds=t.Dataset;const st=s=>`style="${
   const lab=r.map(x=>x[lf]),ser=se.map(s=>({n:s.n,c:s.c,v:r.map(x=>x[s.f])}));return ch+leg+(t.Type==='vbars'?vbars(lab,ser):hbars(lab,ser))}
  case'status':{const K=DATA.kpi;const gn=Object.fromEntries(String(o.groups||'').split('|').map(x=>{const i=x.indexOf(':');return [x.slice(0,i).trim(),x.slice(i+1).trim()]}));
   const rowsN=[...new Set(CONFIG.cards.map(c=>+c.Row))].sort((a,b)=>a-b);
-  return rowsN.map(n=>`<div class="sgrp">${gn[n]?`<div class="gh">${esc(gn[n])}</div>`:''}<div class="row">`+CONFIG.cards.filter(c=>+c.Row===n).map(c=>`<div class="stt"><div class="l">${esc(c.Label)}</div><div class="v">${tplv(c.Value,K)}</div><div class="d">${tpl(c.Sub,K)}</div></div>`).join('')+'</div></div>').join('')}
+  return rowsN.map(n=>`<div class="sgrp">${gn[n]?`<div class="gh">${esc(gn[n])}</div>`:''}<div class="row">`+CONFIG.cards.filter(c=>+c.Row===n).map(c=>`<div class="stt${n===1&&/^CC-DAC/i.test(c.Label)&&MOD==='CPP'?' lnk" data-ccwk="1" title="Click: CC-DAC Plan with the CC-DACs achieved this week (Actual date)':''}"><div class="l">${esc(c.Label)}</div><div class="v">${tplv(c.Value,K)}</div><div class="d">${tpl(c.Sub,K)}</div></div>`).join('')+'</div></div>').join('')}
  case'kpis':{const K=DATA.kpi,rowsN=(o.rows||'1,2').split(',').map(x=>+x);
   return rowsN.map(n=>`<div class="kpis">`+CONFIG.cards.filter(c=>+c.Row===n).map(c=>`<div class="kpi ${c.Style==='teal'?'t':''}"><div class="k">${esc(c.Label)}</div><div class="v">${tpl(c.Value,K)}</div><div class="sub">${tpl(c.Sub,K)}</div>${c.Sparkline?spark(DATA.hist[c.Sparkline],110,30,c.Style==='teal'?COL('teal'):(c.Sparkline==='itrb'?COL('navy'):COL('teal'))):''}${c['Status actual']?ico(K[c['Status actual']],K[c['Status target']]):''}</div>`).join('')+'</div>').join('<div style="height:10px"></div>')}
  case'progress':{const all=rowsOf(ds),vf=t['Series / Value'],lf=t['Label field'];const[rf,rv]=(o.red_if||':').split(':');const ch=chipsHTML(t,all);const r=chipFilter(t,all);t._rows=r;
@@ -746,6 +755,9 @@ function skyPop(r){const c=SKC[r.st]||SKST[4];const why=[];const op=r.tot-r.done
  h+=popSection('pc_pab','Open punch A + B (all phases)',(DATA.pc_pab||[]).filter(x=>x.sub===r.sub&&x.disc===r.disc),{f:'cat',v:['A','B']});
  $('#mbox').innerHTML=h;$('#modal').style.display='flex'}
 let DRILL=null;const PIED={};
+document.addEventListener('click',ev=>{if(!ev.target.closest('[data-ccwk]'))return;const ws=DATA.meta.ws,we=DATA.meta.we;
+ const keys=new Set((DATA.cc||[]).filter(ccWk).map(r=>r.sub+'|'+r.disc));
+ DRILL={page:'cc',keys,label:`CC-DAC achieved this week (Actual ${dshow(ws)} – ${dshow(we)})`};go('cc');try{rePage('cc')}catch(e){};window.scrollTo(0,0)});
 document.addEventListener('click',ev=>{const d=ev.target.closest('[data-drill]');if(d){const v=d.getAttribute('data-drill'),i=v.lastIndexOf('|'),k=v.slice(0,i),cat=v.slice(i+1),P=PIED[k];if(!P)return;const keys=new Set(P.rows.filter(x=>x[P.lf]===cat).map(x=>x.sub+'|'+x.disc));DRILL={page:P.page,keys,label:`${P.title}: ${P.g} – ${cat}${P.chips?' ('+P.chips+')':''}`};go(P.page);try{rePage(P.page)}catch(e){};window.scrollTo(0,0);return}const x=ev.target.closest('[data-drillx]');if(x){const pg=DRILL&&DRILL.page;DRILL=null;if(pg)try{rePage(pg)}catch(e){}}});
 function renderDash(){$('#v-dash').innerHTML=CONFIG.tiles.map(t=>String(t.Type)==='status'?`<div class="strip" style="grid-column:span 12" id="tb-${esc(t.Id)}">${tileHTML(t)}</div>`:`<div class="card" style="grid-column:span ${Math.max(1,Math.min(12,+t.Width||6))}"><h3>${esc(t.Title)} <span class="m">≡</span></h3><div id="tb-${esc(t.Id)}">${tileHTML(t)}</div></div>`).join('')}
 function renderPages(){$('#pages').innerHTML=CONFIG.pages.map(p=>`<div id="v-${esc(p.Id)}" class="sec"><div class="card"><h3>${esc(p['Menu label'])}</h3>${p.Note?`<div class="note">${esc(p.Note)}</div>`:''}<div id="pb-${esc(p.Id)}">${opts(p.Options).undev?undevHTML(p['Menu label']):opts(p.Options).editable?hlHTML(p):opts(p.Options).skyline?skyHTML(p):pageHTML(p)}</div></div></div>`).join('');
