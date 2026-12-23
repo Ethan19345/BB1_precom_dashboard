@@ -120,6 +120,8 @@ body.locked .pen,body.locked .hlbar,body.locked .xr,body.locked .hb,body.locked 
 .strip{background:#fff;border:1px solid var(--line);border-radius:3px;padding:6px 6px;display:flex;flex-direction:column}
 .sgrp{display:flex;align-items:center;min-width:0;padding:6px 0}.sgrp+.sgrp{border-top:1px solid #e3e8ed}
 .sgrp .gh{font-size:11px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.6px;padding:0 14px;width:150px;flex:none;line-height:1.4}.sgrp .row{flex-wrap:wrap}
+.avsw{display:inline-flex;margin-right:6px}.avsw .btn{border-radius:0;margin:0}.avsw .btn:first-child{border-radius:6px 0 0 6px}.avsw .btn:last-child{border-radius:0 6px 6px 0}
+.stt.lnk{cursor:pointer;border-radius:6px}.stt.lnk:hover{background:#eef6fa}
 .sgrp .row{display:flex}.stt{padding:2px 18px;min-width:150px}.stt+.stt{border-left:1px solid #edf0f3}
 .stt .l{font-size:11.5px;color:#55606c;font-weight:600;white-space:nowrap}.stt .v{font-size:var(--kpiv,32px);font-weight:700;color:#1f2a37;line-height:1.15;letter-spacing:-.5px;white-space:nowrap}
 .stt .v small{font-size:55%;color:#6b7684;font-weight:600;letter-spacing:0}.stt .d{font-size:11.5px;color:#6b7684;white-space:nowrap}.stt .d b{color:#1f2a37}
@@ -226,7 +228,7 @@ function edIn(type,r,base){const T=EDTYPES[type];if(!T)return'';const id=T.key(r
  return `<textarea class="ed${e?' dirty':''}" data-id="${id}" data-type="${type}" data-base="" data-extra="${ex}" placeholder="add…">${esc(e?e.value:'')}</textarea>`}
 const CSD=(DATA&&DATA.cs_types)||{};
 const ann=(v,skip)=>{const h=esc(v);return skip?h:h.replace(/\b([A-Z]\d{1,3}-[AB])\b/g,(m,k)=>CSD[k]?`${k} <span class="csd">(${esc(CSD[k])})</span>`:m)};
-const BANDBG={Backlog:'#ffe7a8','This week':'#d4f3dc','Next week':'#e5f0fa',Completed:'#c9ead3','Signed (partial)':'#fdecc8'};
+const BANDBG={Backlog:'#ffe7a8','This week':'#d4f3dc','Next week':'#e5f0fa',Completed:'#c9ead3','Signed (partial)':'#fdecc8',Later:'#f1f3f5'};
 function cell(c,r,ri){const v=c.Field?r[c.Field]:'';const f=String(c.Format||'text');
  const T=EDTYPES[c.Edit];
  if(T&&T.pen){const id=T.key(r),e=ED[id];const shown=T.part?[r[T.auto],e?manLines(e.value):(r[T.part]||'')].filter(Boolean).join('\n'):e?e.value:v;const inner=cell(Object.assign({},c,{Edit:''}),Object.assign({},r,{[c.Field]:shown}));
@@ -311,7 +313,11 @@ function pageCols(p){const all=CONFIG.columns.filter(c=>c.Table===p.Id);const S=
 const fsort=(x,y,a,b)=>{if(a==='')return b===''?0:1;if(b==='')return -1;const nx=typeof x==='number'?x:/^-?\d+(\.\d+)?$/.test(String(x).trim())?+x:NaN,ny=typeof y==='number'?y:/^-?\d+(\.\d+)?$/.test(String(y).trim())?+y:NaN;if(!isNaN(nx)&&!isNaN(ny))return nx-ny;
  const dx=/^\d{4}-\d\d-\d\d/.test(String(x)),dy=/^\d{4}-\d\d-\d\d/.test(String(y));if(dx&&dy)return String(x).localeCompare(String(y));if(dx!==dy)return dx?-1:1;return String(a).localeCompare(String(b),undefined,{numeric:true})};
 const fv=(c,r)=>{const v=c.Field?r[c.Field]:'';const f=String(c.Format||'');return v==null?'':(/date/.test(f)?dshow(v):String(v))};
+/* Active / All packages (user 23-Dec-26): Active = the weekly window (Pre-Com: ITR-B this / next week, Delay or PC-DAC signed; CC-DAC: backlog / this / next week / signed) */
+const AVDS={precom:r=>r.listed==='PC-DAC signed'||+r.wk>0||+r.nxt>0||r.var==='Delay',cc:r=>['Backlog','This week','Next week','Completed','Signed (partial)'].includes(r.band)};
+const avOn=p=>AVDS[p.Dataset]&&MOD==='CPP';
 function pageRows(p){const S=tsOf(p.Id);const{all}=pageCols(p);let r=rowsOf(p.Dataset,p['Row filter']);
+ if(avOn(p)&&!S.allv&&!(DRILL&&DRILL.page===p.Id))r=r.filter(AVDS[p.Dataset]);
  if(DRILL&&DRILL.page===p.Id)r=r.filter(x=>DRILL.keys.has(x.sub+'|'+x.disc));
  Object.entries(S.f).forEach(([h,F])=>{const c=all.find(x=>x.Header===h);if(!c||!F)return;r=r.filter(x=>{const v=fv(c,x);if(F.vals&&!F.vals.includes(v))return false;if(F.q&&!v.toLowerCase().includes(F.q.toLowerCase()))return false;return true})});
  if(S.s){const c=all.find(x=>x.Header===S.s.h);if(c){const k=x=>{const v=c.Field?x[c.Field]:'';return v==null?'':v};r.sort((a,b)=>{const x=k(a),y=k(b);const n=fsort(x,y,String(x),String(y));const _u=(undefined,{numeric:true});return S.s.d*n})}}
@@ -321,7 +327,7 @@ function pageHTML(p){const S=tsOf(p.Id);const{vis}=pageCols(p);const r=pageRows(
  const th=vis.map(c=>{const f=String(c.Format||'');const cls=/^num|^pct/.test(f)?'n':/date/.test(f)?'c':'';const so=S.s&&S.s.h===c.Header?`<span class="si">${S.s.d>0?'▲':'▼'}</span>`:'';
   return `<th class="${cls}" data-h="${esc(c.Header)}"${!fixed&&c.Width?` style="min-width:${c.Width}px"`:''}>${esc(c.Header)}${so}<span class="mb${S.f[c.Header]?' on':''}" data-thm="${esc(c.Header)}" data-pg="${esc(p.Id)}">▾</span><span class="rz" data-rz="${esc(c.Header)}" data-pg="${esc(p.Id)}"></span></th>`}).join('');
  const cg=fixed?`<colgroup>${vis.map(c=>`<col style="width:${+S.w[c.Header]||120}px">`).join('')}</colgroup>`:'';
- return `<div class="tbar">${DRILL&&DRILL.page===p.Id?`<span class="drill">From ${esc(DRILL.label)} – ${DRILL.keys.size} packages<button class="btn ghost sm" data-drillx="1">✕ Show all</button></span>`:''}<button class="btn ghost sm" data-colm="${esc(p.Id)}">Columns</button>${nf?`<button class="btn ghost sm" data-clrf="${esc(p.Id)}">Clear filters (${nf})</button>`:''}<button class="btn ghost sm" data-rstv="${esc(p.Id)}">Reset view</button>${p.Id==='precom'&&MOD==='CPP'?'<button class="btn sm" id="kpiXls" title="Excel file: Summary + one sheet per discipline with the in-week ITR-B KPI">⇩ Export in-week KPI (Excel)</button>':''}<span class="small">${r.length} rows · click ▾ in a header to sort / filter · drag a header edge to resize</span></div>`+
+ return `<div class="tbar">${DRILL&&DRILL.page===p.Id?`<span class="drill">From ${esc(DRILL.label)} – ${DRILL.keys.size} packages<button class="btn ghost sm" data-drillx="1">✕ Show all</button></span>`:''}${avOn(p)?`<span class="avsw"><button class="btn sm${S.allv?' ghost':''}" data-allv="0" data-pg="${esc(p.Id)}" title="Packages in the weekly window">Active</button><button class="btn sm${S.allv?'':' ghost'}" data-allv="1" data-pg="${esc(p.Id)}" title="Every package of the report">All packages</button></span>`:''}<button class="btn ghost sm" data-colm="${esc(p.Id)}">Columns</button>${nf?`<button class="btn ghost sm" data-clrf="${esc(p.Id)}">Clear filters (${nf})</button>`:''}<button class="btn ghost sm" data-rstv="${esc(p.Id)}">Reset view</button>${p.Id==='precom'&&MOD==='CPP'?'<button class="btn sm" id="kpiXls" title="Excel file: Summary + one sheet per discipline with the in-week ITR-B KPI">⇩ Export in-week KPI (Excel)</button>':''}<span class="small">${r.length} rows · click ▾ in a header to sort / filter · drag a header edge to resize</span></div>`+
   `<div class="scroll"><table class="tt${fixed?' fixed':''}" data-pg="${esc(p.Id)}"${fixed?` style="width:${tw}px"`:''}>${cg}<thead><tr>${th}</tr></thead><tbody>${r.map((x,i)=>'<tr>'+vis.map(c=>cell(c,x,i)).join('')+'</tr>').join('')}</tbody></table></div>`}
 function rePage(id){const p=CONFIG.pages.find(x=>x.Id===id);const el=document.getElementById('pb-'+id);if(!p||!el)return;
  const wx=window.scrollX,wy=window.scrollY,sc=[...el.querySelectorAll('.scroll')].map(s=>[s.scrollTop,s.scrollLeft]);
@@ -755,6 +761,7 @@ function skyPop(r){const c=SKC[r.st]||SKST[4];const why=[];const op=r.tot-r.done
  h+=popSection('pc_pab','Open punch A + B (all phases)',(DATA.pc_pab||[]).filter(x=>x.sub===r.sub&&x.disc===r.disc),{f:'cat',v:['A','B']});
  $('#mbox').innerHTML=h;$('#modal').style.display='flex'}
 let DRILL=null;const PIED={};
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-allv]');if(!b)return;const id=b.dataset.pg,S=tsOf(id);S.allv=b.dataset.allv==='1';tsSave(id);rePage(id)});
 document.addEventListener('click',ev=>{if(!ev.target.closest('[data-ccwk]'))return;const ws=DATA.meta.ws,we=DATA.meta.we;
  const keys=new Set((DATA.cc||[]).filter(ccWk).map(r=>r.sub+'|'+r.disc));
  DRILL={page:'cc',keys,label:`CC-DAC achieved this week (Actual ${dshow(ws)} – ${dshow(we)})`};go('cc');try{rePage('cc')}catch(e){};window.scrollTo(0,0)});
