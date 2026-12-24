@@ -13,6 +13,8 @@ The repository never holds readable project data:
         env BASE_PRIVATE_KEY, DASH_PASS
         database.sealed (daily CPP database zip): its newest CCDAC-Walkdown snapshot gives the CC-DAC status per
         subsystem + discipline (placeholder /*__GSCC__*/null; CC-DAC Plan remark, user 22-Dec-26).
+        LQP module: when base/lqp_live.sealed (daily LQP PMS pull) and base/lqp_base.sealed (zip: sched.json, issues.json,
+        mdr_status.json) lie next to live.sealed, tools/lqp.py builds the LQP data at every run and it goes into the page.
         template.html: the page code is taken from the repo template and only the data blocks
         (DATA / CONFIG / LQPDATA) from the sealed dashboard, so page fixes go online without a new weekly build.
 """
@@ -107,6 +109,24 @@ def retemplate(html, tpl_path):
     return tpl
 
 
+def lqp_data(live, base):
+    """LQP module data (tools/lqp.py) from the sealed daily LQP PMS file + the sealed schedule / issues / MDR status zip."""
+    import subprocess, tempfile
+    with tempfile.TemporaryDirectory() as t:
+        with open(t + '/pms.json', 'wb') as f: f.write(unseal_bytes(live))
+        with open(t + '/pms.json', encoding='utf8') as f: j = json.load(f)
+        assert j.get('source') == 'BB1 PMS live' and j.get('module') == 'LQP', 'not an LQP PMS file'
+        z = zipfile.ZipFile(io.BytesIO(unseal_bytes(base)))
+        for n in ('sched.json', 'issues.json', 'mdr_status.json'):
+            with open(f'{t}/{n}', 'wb') as f: f.write(z.read(n))
+        # output captured: the run log is public, never show figures or messages with data
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lqp.py'), t + '/pms.json', t + '/sched.json',
+                            t + '/issues.json', t + '/out.json', f'--mdr={t}/mdr_status.json'], capture_output=True)
+        if r.returncode: raise RuntimeError('lqp.py failed')
+        print('LQP data built from the PMS pull of', j['at'])
+        return open(t + '/out.json', encoding='utf8').read().replace('</', '<\\/')
+
+
 def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
     pw = os.environ.get('DASH_PASS', '')
     if len(pw) < 8:
@@ -117,6 +137,13 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
             html = retemplate(html, tpl_path)
         except Exception as e:   # keep the sealed page as it is
             print('::warning::repo template not used:', type(e).__name__, e)
+    b_ = os.path.dirname(sealed) or '.'
+    ll, lb = os.path.join(b_, 'lqp_live.sealed'), os.path.join(b_, 'lqp_base.sealed')
+    if os.path.exists(ll) and os.path.exists(lb):
+        try:
+            d = lqp_data(ll, lb); i, k = _span(html, 'const LQPDATA='); html = html[:i] + d + html[k:]
+        except Exception as e:   # the CPP page must still go online
+            print('::warning::LQP module not updated:', type(e).__name__)
     if db_path not in ('-', '') and os.path.exists(db_path) and '/*__GSCC__*/null' in html:
         try:
             g = gscc(db_path)

@@ -11,6 +11,9 @@ passphrase-protected page. **No readable project data is stored in this reposito
 | `tools/loader.html` | passphrase page that opens the dashboard in the browser |
 | `tools/template.html` | page code (no data): the workflow takes the page code from here and only the data blocks from `base/dashboard.sealed`, so page fixes go online without a new weekly build |
 | `base/database.sealed` | daily CPP database zip; its newest CCDAC-Walkdown snapshot gives the CC-DAC status used for the CC-DAC Plan remark |
+| `base/lqp_live.sealed` | newest LQP PMS file (LQ TOPSIDE), sealed; uploaded daily |
+| `base/lqp_base.sealed` | LQP schedule dates, issues and document status (zip), sealed; changes only when these change |
+| `tools/lqp.py` | builds the LQP module data at every publish |
 | `.github/workflows/refresh.yml` | schedule (every 4 h), manual "Run workflow", and run on every new weekly dashboard |
 
 ## Secrets (Settings → Secrets and variables → Actions)

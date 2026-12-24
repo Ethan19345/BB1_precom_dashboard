@@ -893,7 +893,7 @@ function undevHTML(name){return `<div class="undev"><div class="i">🛠</div><b>
 function lqpConfig(){const C=JSON.parse(JSON.stringify(MODS.CPP.config)),P=LQPDATA.cfg;C.theme=Object.assign({},C.theme,{title:P.title});
  C.tiles=P.tiles.map((t,i)=>{const b=t.base?MODS.CPP.config.tiles.find(x=>x.Id===t.base):null;const q=Object.assign({},b||{Show:'Y'},t,{Order:i+1});if(t.optdel)q.Options=String(q.Options||'').split(';').filter(x=>!x.trim().startsWith(t.optdel+'=')).join(';');return q});
  C.cards=P.cards;C.pages=C.pages.map(p=>{const x=P.pages[p.Id]||{};const q=Object.assign({},p);if(x.undev){q.Options='undev=1';q.Note=''}if(x.readonly)q.Options='';if(x.Note)q.Note=x.Note;return q});
- C.columns=C.columns.map(c=>{const h=P.headers[c.Table+'.'+c.Field];return h?Object.assign({},c,{Header:h}):c});return C}
+ const DROP=new Set(P.drop||[]);C.columns=C.columns.filter(c=>!DROP.has(c.Table+'.'+c.Field)).map(c=>{const h=P.headers[c.Table+'.'+c.Field];return h?Object.assign({},c,{Header:h}):c});return C}
 function setModule(m){if(m===MOD||!LQPDATA)return;if(!MODS.CPP)MODS.CPP={data:Object.assign({},DATA),config:Object.assign({},CONFIG),theme:Object.assign({},TH)};
  if(m==='LQP'&&!MODS.LQP)MODS.LQP={data:Object.assign({cs_types:DATA.cs_types},LQPDATA.data),config:lqpConfig()};
  if(MOD==='CPP')MODS.CPP.data=Object.assign({},DATA);
