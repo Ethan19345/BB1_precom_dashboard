@@ -15,6 +15,7 @@ The repository never holds readable project data:
         subsystem + discipline (placeholder /*__GSCC__*/null; CC-DAC Plan remark, user 22-Dec-26).
         LQP module: when base/lqp_live.sealed (daily LQP PMS pull) and base/lqp_base.sealed (zip: sched.json, issues.json,
         mdr_status.json) lie next to live.sealed, tools/lqp.py builds the LQP data at every run and it goes into the page.
+        base/mdr.sealed (tools/mdrstat.py) gives the FTP returned code / IVS status of both modules.
         template.html: the page code is taken from the repo template and only the data blocks
         (DATA / CONFIG / LQPDATA) from the sealed dashboard, so page fixes go online without a new weekly build.
 """
@@ -109,7 +110,22 @@ def retemplate(html, tpl_path):
     return tpl
 
 
-def lqp_data(live, base):
+def mdr_ftp(html, m):
+    """CPP FTP rows: returned code / IVS status from the newest register (same fields as dash.py)."""
+    i, k = _span(html, 'const DATA='); D = json.loads(html[i:k])
+    if (D['meta'].get('mdr_cut') or '') > m['cut']: return html   # weekly dashboard built from a newer register
+    n = 0
+    for f in D['ftp']:
+        if f.get('code') not in m['md']: continue
+        f['rcode'], iv = m['md'][f['code']]; f['ivs'] = iv; n += 1
+        f['pqc'] = 'Code 1' if 'Code 1' in f['rcode'] else 'Not Code 1'
+        f['ivsq'] = 'Comments' if iv == 'Comments' else 'No comment' if iv in ('No comment', 'Approved') else 'Under review' if iv.startswith('Under review') else 'Not sent'
+    D['meta']['mdr_cut'] = m['cut']
+    print('FTP document status: register cut-off', m['cut'], '-', n, 'of', len(D['ftp']), 'CPP FTPs matched')
+    return html[:i] + json.dumps(D, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + html[k:]
+
+
+def lqp_data(live, base, mdr=None):
     """LQP module data (tools/lqp.py) from the sealed daily LQP PMS file + the sealed schedule / issues / MDR status zip."""
     import subprocess, tempfile
     with tempfile.TemporaryDirectory() as t:
@@ -119,6 +135,8 @@ def lqp_data(live, base):
         z = zipfile.ZipFile(io.BytesIO(unseal_bytes(base)))
         for n in ('sched.json', 'issues.json', 'mdr_status.json'):
             with open(f'{t}/{n}', 'wb') as f: f.write(z.read(n))
+        if mdr and mdr['cut'] >= (json.load(open(t + '/mdr_status.json', encoding='utf8')).get('cut') or ''):
+            with open(t + '/mdr_status.json', 'w', encoding='utf8') as f: json.dump(mdr, f)
         # output captured: the run log is public, never show figures or messages with data
         r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lqp.py'), t + '/pms.json', t + '/sched.json',
                             t + '/issues.json', t + '/out.json', f'--mdr={t}/mdr_status.json'], capture_output=True)
@@ -138,10 +156,16 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
         except Exception as e:   # keep the sealed page as it is
             print('::warning::repo template not used:', type(e).__name__, e)
     b_ = os.path.dirname(sealed) or '.'
+    mdr = None
+    if os.path.exists(os.path.join(b_, 'mdr.sealed')):
+        try:
+            mdr = json.loads(unseal(os.path.join(b_, 'mdr.sealed'))); html = mdr_ftp(html, mdr)
+        except Exception as e:
+            print('::warning::FTP document status not updated:', type(e).__name__)
     ll, lb = os.path.join(b_, 'lqp_live.sealed'), os.path.join(b_, 'lqp_base.sealed')
     if os.path.exists(ll) and os.path.exists(lb):
         try:
-            d = lqp_data(ll, lb); i, k = _span(html, 'const LQPDATA='); html = html[:i] + d + html[k:]
+            d = lqp_data(ll, lb, mdr); i, k = _span(html, 'const LQPDATA='); html = html[:i] + d + html[k:]
         except Exception as e:   # the CPP page must still go online
             print('::warning::LQP module not updated:', type(e).__name__)
     if db_path not in ('-', '') and os.path.exists(db_path) and '/*__GSCC__*/null' in html:

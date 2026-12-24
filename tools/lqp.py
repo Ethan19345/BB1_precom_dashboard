@@ -243,7 +243,7 @@ for tag, rows in sorted(FR.items()):
     rc, iv = MD.get(tag, ('', ''))
     ftp.append(dict(no=no, code=tag, desc=desc, n2s=n2s, n2c=n2c, rvs=None, rvc=None, var=state, steps=1, p0=p, p=p, wk=round(wk, 4), act=0.0, nxt=round(nxt, 4), pic='', status=status, cons='',
                     rcode=rc, ivs=iv, label=f"{no} {desc[:30]}", n2p=round(n2p, 4), tfin=n2c, state=state, pqc='Code 1' if 'Code 1' in rc else 'Not Code 1',
-                    ivsq='Comments' if iv == 'Comments' else 'No comment' if iv == 'No comment' else 'Under review' if iv.startswith('Under review') else 'Not sent'))
+                    ivsq='Comments' if iv == 'Comments' else 'No comment' if iv in ('No comment', 'Approved') else 'Under review' if iv.startswith('Under review') else 'Not sent'))
     for k in keys:
         a_, b_, l_ = IA.get(k, []), IB.get(k, []), PK.get(k, []); c_ = CCD.get(k)
         ftp_detail.append(dict(ftp=no, sub=k[0], disc=k[1], ccs={'Completed': 'Full CC-DAC', 'Partial': 'Partial CC-DAC', 'Not Completed': 'CC-DAC not signed'}.get(ccstat(k), 'No CC-DAC'),
