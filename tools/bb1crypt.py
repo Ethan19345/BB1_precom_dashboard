@@ -156,6 +156,13 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
         except Exception as e:   # keep the sealed page as it is
             print('::warning::repo template not used:', type(e).__name__, e)
     b_ = os.path.dirname(sealed) or '.'
+    pf = os.path.join(b_, 'priority.sealed')   # priority packages {discipline: [subsystem]} for the CC-DAC Plan remark
+    if os.path.exists(pf):
+        try:
+            i, k = _span(html, 'const DATA='); D = json.loads(html[i:k]); D['priority'] = json.loads(unseal(pf))
+            html = html[:i] + json.dumps(D, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + html[k:]
+        except Exception as e:
+            print('::warning::priority list not added:', type(e).__name__)
     mdr = None
     if os.path.exists(os.path.join(b_, 'mdr.sealed')):
         try:

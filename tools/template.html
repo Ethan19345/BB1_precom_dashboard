@@ -20,6 +20,7 @@ body{font-family:"Segoe UI",Roboto,Arial,sans-serif;font-size:13px;color:var(--i
 #side a .cnt{margin-left:auto;background:var(--teal);color:#fff;border-radius:9px;padding:0 7px;font-size:11px}
 #side .sep{border-top:1px solid #3f4650;margin:8px 0}
 #side .logo{background:#fff;padding:12px 0;text-align:center;border-bottom:3px solid var(--teal)}#side .logo img{width:132px;height:auto;display:block;margin:0 auto}.blogo{display:none;height:34px;background:#fff;border-radius:4px;padding:3px 6px;margin-right:8px;box-sizing:border-box;vertical-align:middle}body.noside .blogo{display:inline-block}
+.prio{background:#c0392b;color:#fff;border-radius:3px;padding:1px 6px;margin-right:2px}
 #side .foot{padding:14px 18px;font-size:11px;color:#8d97a3;line-height:1.5}
 #main{margin-left:230px;padding:56px 18px 30px;width:var(--mw,1270px)}
 .skbar{margin-bottom:8px}.skbar .chip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
@@ -317,7 +318,7 @@ const fsort=(x,y,a,b)=>{if(a==='')return b===''?0:1;if(b==='')return -1;const nx
  const dx=/^\d{4}-\d\d-\d\d/.test(String(x)),dy=/^\d{4}-\d\d-\d\d/.test(String(y));if(dx&&dy)return String(x).localeCompare(String(y));if(dx!==dy)return dx?-1:1;return String(a).localeCompare(String(b),undefined,{numeric:true})};
 const fv=(c,r)=>{const v=c.Field?r[c.Field]:'';const f=String(c.Format||'');return v==null?'':(/date/.test(f)?dshow(v):String(v))};
 /* Active / All packages (user 23-Dec-26): Active = the weekly window (Pre-Com: ITR-B this / next week, Delay or PC-DAC signed; CC-DAC: backlog / this / next week / signed) */
-const AVDS={precom:r=>r.listed==='PC-DAC signed'||+r.wk>0||+r.nxt>0||r.var==='Delay',cc:r=>['Backlog','This week','Next week','Completed','Signed (partial)'].includes(r.band)};
+const AVDS={precom:r=>r.listed==='PC-DAC signed'||+r.wk>0||+r.nxt>0||r.var==='Delay',cc:r=>isPrio(r)||['Backlog','This week','Next week','Completed','Signed (partial)'].includes(r.band)};
 const avOn=p=>AVDS[p.Dataset]&&MOD==='CPP';
 function pageRows(p){const S=tsOf(p.Id);const{all}=pageCols(p);let r=rowsOf(p.Dataset,p['Row filter']);
  if(avOn(p)&&!S.allv&&!(DRILL&&DRILL.page===p.Id))r=r.filter(AVDS[p.Dataset]);
@@ -488,7 +489,8 @@ const d10=v=>v?String(v).slice(0,10):'';
    + open Punch A + Ready for WD / DAC signing or not; manual part = the time-marked lines ("- dd-Mmm hh:mm (name): ..."), kept */
 const STAMPRE=/^- \d{1,2}-\w{3}( \d\d:\d\d)? \(/;
 const manLines=v=>String(v||'').split('\n').map(x=>x.trim()).filter(x=>STAMPRE.test(x)).join('\n');
-const ccRmk=v=>esc(v).replace(/(Ready for (?:WD|DAC signing)\.?)/g,'<b style="color:#008000">$1</b>').replace(/(Not ready for (?:WD|DAC signing)\.?)/g,'<b style="color:#b3261e">$1</b>');
+const isPrio=r=>!!(DATA.priority&&(DATA.priority[r.disc]||[]).includes(r.sub));   /* priority packages from the user's list (24-Dec-26): remark starts with 'Priority.' */
+const ccRmk=v=>esc(v).replace(/^Priority\./,'<b class="prio">Priority</b>').replace(/(Ready for (?:WD|DAC signing)\.?)/g,'<b style="color:#008000">$1</b>').replace(/(Not ready for (?:WD|DAC signing)\.?)/g,'<b style="color:#b3261e">$1</b>');
 const CCST=['DAC Completed.','CSSC Completed.','Partial DAC (leak test).','Partial DAC.','WD Done. DAC not yet signed.','WD rejected.','Not WD yet.'];
 function gsStatus(g){const cc=String(g.cc||'').trim(),wd=String(g.wd||'').trim().toLowerCase();
  if(/^DAC Completed/i.test(cc))return'DAC Completed.';if(/^CSSC Completed/i.test(cc))return'CSSC Completed.';
@@ -499,7 +501,7 @@ function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;
  const A={},P={};(DATA.cc_itra||[]).forEach(x=>{const k=x.sub+'|'+x.disc;(A[k]=A[k]||{})[x.type]=(A[k][x.type]||0)+1});
  (DATA.cc_punch||[]).forEach(x=>{const k=x.sub+'|'+x.disc;P[k]=(P[k]||0)+1});
  const DONE={};if(IT)IT.forEach(x=>{if(x.type.endsWith('-A')&&x.c){const k=x.sub.slice(5).replace('-','.')+'|'+x.disc;(DONE[k]=DONE[k]||[]).push(x.c)}});
- DATA.cc.forEach(r=>{const k=r.sub+'|'+r.disc,old=String(r.remark||'');
+ DATA.cc.forEach(r=>{const k=r.sub+'|'+r.disc,old=String(r.remark||'').replace(/^Priority\.\s*/,'');
   if(r.remark_man==null)r.remark_man=manLines(old);
   const g=G[k];let st=g?gsStatus(g):(CCST.find(s=>old.startsWith(s))||(r.band==='Completed'?'DAC Completed.':r.band==='Signed (partial)'?'Partial DAC.':'Not WD yet.'));
   if(g){const sg=/Completed|Partial/.test(st);r.act=sg&&g.act&&/^20(2[5-9])-\d\d-\d\d$/.test(g.act)?g.act:(sg?r.act:'')}
@@ -507,7 +509,7 @@ function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;
   {const ws=DATA.meta.ws,we=DATA.meta.we,ne=we?new Date(Date.parse(we+'T00:00:00Z')+7*864e5).toISOString().slice(0,10):'';
    r.band=/^(DAC|CSSC) Completed/.test(st)?'Completed':/^Partial/.test(st)?'Signed (partial)':!r.plan?'':r.plan<ws?'Backlog':r.plan<=we?'This week':r.plan<=ne?'Next week':'Later'}
   const ty=A[k]||{},rem=Object.keys(ty).sort().map(t=>ty[t]+' '+t).join(', '),pa=P[k]||0,closed=/Completed\.$/.test(st)&&!/Partial/.test(st);
-  const parts=[st];if(rem)parts.push('Remaining '+rem+'.');
+  const parts=isPrio(r)?['Priority.',st]:[st];if(rem)parts.push('Remaining '+rem+'.');
   if(/^Partial/.test(st)&&r.act&&DONE[k]){const n=DONE[k].filter(d=>d>r.act.slice(0,10)).length;if(n)parts.push('Completed '+n+' ITR-A.')}
   if(pa)parts.push(pa+' Punch A to close.');
   {const pk='CPPT-'+String(r.sub).replace('.','-')+'|'+r.disc;if(PMSCC&&pk in PMSCC)parts.push(PMSCC[pk]?'PMS (CMS): CC-DAC signed '+dshow(PMSCC[pk])+'.':'PMS (CMS): CC-DAC not signed.')}
