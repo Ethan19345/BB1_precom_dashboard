@@ -496,6 +496,15 @@ function gsStatus(g){const cc=String(g.cc||'').trim(),wd=String(g.wd||'').trim()
  if(/^DAC Completed/i.test(cc))return'DAC Completed.';if(/^CSSC Completed/i.test(cc))return'CSSC Completed.';
  if(/partial/i.test(cc))return /leak/i.test(cc)?'Partial DAC (leak test).':'Partial DAC.';
  if(wd==='accepted'||wd==='accepted with comment')return'WD Done. DAC not yet signed.';if(wd==='reject'||wd==='rejected')return'WD rejected.';return'Not WD yet.'}
+/* Pre-Com CC-DAC status = Google Sheet snapshot (same source as the CC-DAC Plan page, user 25-Dec-26); keys without a sheet row keep the report value */
+const GSK=(()=>{const m={};if(GSCC&&Array.isArray(GSCC.rows))GSCC.rows.forEach(a=>{m['CPPT-'+String(a[0]).replace('.','-')+'|'+a[1]]=gsStatus({wd:a[2],cc:a[3]})});return m})();
+function ccSync(){if(!DATA)return;const f=(k,full,part,none)=>{const s=GSK[k];return s==null?null:/^(DAC|CSSC) Completed/.test(s)?full:/^Partial/.test(s)?part:none};
+ (DATA.precom||[]).forEach(r=>{const v=f(r.sub+'|'+r.disc,'Completed','Partial','Not Complete');if(v!=null)r.cc=v});
+ if(!Array.isArray(DATA.itrb_kpi))return;
+ DATA.itrb_kpi.forEach(r=>{const v=f(r.sub+'|'+r.disc,'Full CC-DAC','Partial CC-DAC','');if(v!=null)r.ccs=v});
+ const pie=[];DATA.itrb_kpi.forEach(r=>{const b={sub:r.sub,disc:r.disc,subc:r.subc},ccl={'Full CC-DAC':'Open – Full CC-DAC','Partial CC-DAC':'Open – Partial CC-DAC'}[r.ccs]||'Open – no CC-DAC';
+  [['In week','Done – as plan',Math.min(r.act,r.wk)],['In week','Done – outside plan',Math.max(0,r.act-r.wk)],['In week',ccl,r.short],['Next week',ccl,r.nxt]].forEach(([p,c,v])=>{if(v)pie.push(Object.assign({},b,{pie:p,cat:c,v}))})});
+ DATA.precom_pie=pie}
 function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;
  const G={};if(GSCC&&Array.isArray(GSCC.rows))GSCC.rows.forEach(a=>{G[a[0]+'|'+a[1]]={wd:a[2],cc:a[3],act:a[4]}});
  const A={},P={};(DATA.cc_itra||[]).forEach(x=>{const k=x.sub+'|'+x.disc;(A[k]=A[k]||{})[x.type]=(A[k][x.type]||0)+1});
@@ -590,9 +599,7 @@ function applyLive(L){
  if(DATA.itrb_kpi){const seen=new Set();
   DATA.itrb_kpi.forEach(r=>{const key=kk(r.sub,r.disc)+'|'+r.subc;seen.add(key);r.act=(byK[key]||[]).length;r.short=Math.max(0,(r.wk||0)-r.act)});
   Object.entries(byK).forEach(([key,l])=>{if(seen.has(key))return;const x=l[0];DATA.itrb_kpi.push({sub:x.sub,disc:x.disc,subc:x.sc,wk:0,act:l.length,short:0,nxt:0,ccs:''})});
-  const pie=[];DATA.itrb_kpi.forEach(r=>{const base={sub:r.sub,disc:r.disc,subc:r.subc},ccl={'Full CC-DAC':'Open – Full CC-DAC','Partial CC-DAC':'Open – Partial CC-DAC'}[r.ccs]||'Open – no CC-DAC';
-   [['In week','Done – as plan',Math.min(r.act,r.wk)],['In week','Done – outside plan',Math.max(0,r.act-r.wk)],['In week',ccl,r.short],['Next week',ccl,r.nxt]].forEach(([p,c,v])=>{if(v)pie.push(Object.assign({},base,{pie:p,cat:c,v}))})});
-  DATA.precom_pie=pie}
+  ccSync()}
  /* rundown from the PMS file (ITR-B / ITR-A PTSCMC; CC-DAC certificates; ITR-A plan stays the KPI file) */
  if(DATA.rundown&&DATA.rundown.weeks){const R=DATA.rundown,WK=R.weeks,cum=ds=>{const a=ds.filter(Boolean).map(wkEnd).sort();let i=0;return WK.map(w=>{while(i<a.length&&a[i]<=w)i++;return i})};
   const PB2=IT.filter(x=>x.type.endsWith('-B')&&x.sc==='PTSCMC'),PA2=IT.filter(x=>x.type.endsWith('-A')&&x.sc==='PTSCMC'),CC2=CT.filter(c=>/CC-DAC$/.test(c.name));
@@ -622,6 +629,7 @@ const IDB=()=>new Promise((res,rej)=>{const q=indexedDB.open('bb1dash',1);q.onup
 const idbSet=async(k,v)=>{try{const db=await IDB();await new Promise((r,j)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=r;tx.onerror=()=>j(tx.error)})}catch(e){}};
 const idbGet=async k=>{try{const db=await IDB();return await new Promise((r,j)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)})}catch(e){return null}};
 if(DATA&&Array.isArray(DATA.cc))ccRemarks(null);
+ccSync();
 const BASE=JSON.parse(JSON.stringify(DATA));
 function useLive(L,quiet){if(!L||L.source!=='BB1 PMS live'){toast('Not a BB1 PMS live file');return}
  const rep=new Date(DATA.meta.cutoff+'T23:59:59');if(new Date(L.at)<new Date(BASE.meta.cutoff+'T00:00:00')){if(!quiet)toast('This PMS file is older than the report – not used');return}
@@ -841,8 +849,7 @@ function applyRev(){if(MOD!=='CPP'||!DATA.precom)return;const RL=!!DATA.meta.rol
   (DATA.itrb_kpi||[]).forEach(x=>{const r=pk[x.sub+'|'+x.disc];if(r&&x.subc==='PTSCMC'){x.wk=r.wk;x.nxt=r.nxt}else if(RL&&x.subc!=='PTSCMC'){x.wk=0;x.nxt=0}x.short=Math.max(0,(x.wk||0)-(x.act||0))});
   (DATA.by_disc||[]).forEach(d=>{const L=DATA.precom.filter(r=>r.disc===d.disc);d.wk=L.reduce((a,r)=>a+(+r.wk||0),0);d.nxt=L.reduce((a,r)=>a+(+r.nxt||0),0)});
   if(RL){DATA.kpi.itrb_t=DATA.precom.reduce((a,r)=>a+(+r.wk||0),0);DATA.kpi.itrb_next=DATA.precom.reduce((a,r)=>a+(+r.nxt||0),0)}else{DATA.kpi.itrb_t=(DATA.kpi.itrb_t||0)+dWk;DATA.kpi.itrb_next=(DATA.kpi.itrb_next||0)+dNx}
-  if(DATA.itrb_kpi){const pie=[];DATA.itrb_kpi.forEach(r=>{const b={sub:r.sub,disc:r.disc,subc:r.subc},ccl={'Full CC-DAC':'Open – Full CC-DAC','Partial CC-DAC':'Open – Partial CC-DAC'}[r.ccs]||'Open – no CC-DAC';
-   [['In week','Done – as plan',Math.min(r.act,r.wk)],['In week','Done – outside plan',Math.max(0,r.act-r.wk)],['In week',ccl,r.short],['Next week',ccl,r.nxt]].forEach(([p,c,v])=>{if(v)pie.push(Object.assign({},b,{pie:p,cat:c,v}))})});DATA.precom_pie=pie}}
+  ccSync()}
  /* FTP */
  let sw=0,sp=0,any=false;(DATA.ftp||[]).forEach(f=>{if(!f._o)f._o={rvs:f.rvs,rvc:f.rvc,wk:f.wk,nxt:f.nxt,var:f.var,n2p:f.n2p,tfin:f.tfin,state:f.state};const o=f._o;
   f.rvs=FS[f.no]||o.rvs;f.rvc=FF[f.no]||o.rvc;
