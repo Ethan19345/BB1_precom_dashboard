@@ -115,7 +115,7 @@ body.locked .pen,body.locked .hlbar,body.locked .xr,body.locked .hb,body.locked 
 .undev{border:1px dashed #c9d1d9;border-radius:6px;padding:26px 18px;text-align:center;color:#55606c;background:#fafbfc}.undev .i{font-size:26px;margin-bottom:6px}#side .ud{margin-left:auto;font-size:10px;background:#7a4b00;color:#fff;border-radius:8px;padding:0 6px}
 #oldbar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:60;background:#7a4b00;color:#fff;padding:8px 14px;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:12.5px;display:flex;align-items:center;gap:10px;max-width:92vw}#oldbar .btn{background:#fff;color:#7a4b00;border-color:#fff}
 #modal{position:fixed;inset:0;background:rgba(20,26,33,.45);display:none;z-index:50;align-items:flex-start;justify-content:center;padding:40px 20px;overflow:auto}
-#modal .box{background:#fff;max-width:1340px;width:100%;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.3);padding:16px 18px}
+#modal .box{background:#fff;max-width:min(1560px,96vw);width:100%;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.3);padding:16px 18px}
 #modal h2{margin:0 0 6px;font-size:17px}#modal h4{margin:14px 0 6px;font-size:13px;color:var(--navy)}#modal .x{float:right;cursor:pointer;font-size:20px;color:var(--mute);border:0;background:none}
 #modal .meta{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:#3a4049;margin-bottom:8px}#modal .meta b{color:#1f2a37}#modal td:not(.small){white-space:nowrap}#modal .scroll{max-height:none}#modal th .pmb{margin-left:5px;cursor:pointer;color:#8a94a0;font-size:11px;padding:0 3px;border-radius:3px}#modal th .pmb:hover{background:#dde6ee}#modal th .pmb.on{background:var(--teal);color:#fff}#modal .pinfo{margin:0 0 4px}
 .desc{color:#55606c;font-size:12.5px;margin:-4px 0 14px;display:flex;flex-wrap:wrap;gap:6px 18px}.desc b{color:#1f2a37;font-weight:600}.desc .sep{color:#c0c7cf}
@@ -560,6 +560,13 @@ function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;
   r.remark_auto=parts.join(' ');r.cc_status=st.replace(/\.$/,'');
   r.remark=[r.remark_auto,r.remark_man].filter(Boolean).join('\n')});
  if(GSCC&&GSCC.date)DATA.meta.gscc=GSCC.date;
+ /* Overall CC-DAC signed / full / partial = today's Google Sheet (all packages except temporary systems 00.xx) */
+ if(DATA.kpi&&Object.keys(GSK).length){const v=Object.entries(GSK).filter(([k])=>!/^CPPT-0?0-/.test(k)).map(([,s])=>s),K=DATA.kpi;K.cc_full=v.filter(s=>/^(DAC|CSSC) Completed/.test(s)).length;K.cc_partial=v.filter(s=>/^Partial/.test(s)).length;K.cc_signed=K.cc_full+K.cc_partial;K.cc_closed=K.cc_full;K.cc_keys=v.length;K.cc_pct=v.length?K.cc_signed/v.length:0}
+ /* FTP pop-up: CC-DAC status / actual / plan / remark = the CC-DAC Plan row, i.e. today's Google Sheet, not the last report (user 25-Dec-26) */
+ {const CR={};DATA.cc.forEach(r=>CR['CPPT-'+String(r.sub).replace('.','-')+'|'+r.disc]=r);
+  (DATA.ftp_detail||[]).forEach(r=>{const k=r.sub+'|'+r.disc,s=GSK[k],c=CR[k];
+   if(s!=null){const sg=/Completed|Partial/.test(s);r.ccs=/^(DAC|CSSC) Completed/.test(s)?'Full CC-DAC':/^Partial/.test(s)?'Partial CC-DAC':'Not complete CC-DAC';r.ccact=sg?((c&&c.act)||GSD[k]||''):''}
+   if(c){if(c.plan)r.ccplan=c.plan;r.remark=c.remark}})}
   /* CC-DAC achieved this week = rows whose Actual (Google Sheet actual finish date, status Completed / Partial) is in the shown week (user 23-Dec-26) */
   if(DATA.kpi){const ws=DATA.meta.ws,we=DATA.meta.we;DATA.kpi.cc_a=DATA.cc.filter(ccWk).length}}
 let PMSCC=null;const ccWk=r=>{const ws=DATA.meta.ws,we=DATA.meta.we,a=String(r.act||'').slice(0,10);return a&&a>=ws&&a<=we&&/^(Completed|Signed)/.test(r.band)};
