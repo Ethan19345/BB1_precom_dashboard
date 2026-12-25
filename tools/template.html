@@ -115,9 +115,9 @@ body.locked .pen,body.locked .hlbar,body.locked .xr,body.locked .hb,body.locked 
 .undev{border:1px dashed #c9d1d9;border-radius:6px;padding:26px 18px;text-align:center;color:#55606c;background:#fafbfc}.undev .i{font-size:26px;margin-bottom:6px}#side .ud{margin-left:auto;font-size:10px;background:#7a4b00;color:#fff;border-radius:8px;padding:0 6px}
 #oldbar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:60;background:#7a4b00;color:#fff;padding:8px 14px;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:12.5px;display:flex;align-items:center;gap:10px;max-width:92vw}#oldbar .btn{background:#fff;color:#7a4b00;border-color:#fff}
 #modal{position:fixed;inset:0;background:rgba(20,26,33,.45);display:none;z-index:50;align-items:flex-start;justify-content:center;padding:40px 20px;overflow:auto}
-#modal .box{background:#fff;max-width:1200px;width:100%;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.3);padding:16px 18px}
+#modal .box{background:#fff;max-width:1340px;width:100%;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.3);padding:16px 18px}
 #modal h2{margin:0 0 6px;font-size:17px}#modal h4{margin:14px 0 6px;font-size:13px;color:var(--navy)}#modal .x{float:right;cursor:pointer;font-size:20px;color:var(--mute);border:0;background:none}
-#modal .meta{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:#3a4049;margin-bottom:8px}#modal .meta b{color:#1f2a37}#modal td:not(.small){white-space:nowrap}#modal .scroll{max-height:none}
+#modal .meta{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:#3a4049;margin-bottom:8px}#modal .meta b{color:#1f2a37}#modal td:not(.small){white-space:nowrap}#modal .scroll{max-height:none}#modal th .pmb{margin-left:5px;cursor:pointer;color:#8a94a0;font-size:11px;padding:0 3px;border-radius:3px}#modal th .pmb:hover{background:#dde6ee}#modal th .pmb.on{background:var(--teal);color:#fff}#modal .pinfo{margin:0 0 4px}
 .desc{color:#55606c;font-size:12.5px;margin:-4px 0 14px;display:flex;flex-wrap:wrap;gap:6px 18px}.desc b{color:#1f2a37;font-weight:600}.desc .sep{color:#c0c7cf}
 .strip{background:#fff;border:1px solid var(--line);border-radius:3px;padding:6px 6px;display:flex;flex-direction:column}
 .sgrp{display:flex;align-items:center;min-width:0;padding:6px 0}.sgrp+.sgrp{border-top:1px solid #e3e8ed}
@@ -302,7 +302,37 @@ function openPopup(t,row){const o=opts(t.Options);const[kf,pf]=String(o.key||'')
  const grp=parseGroups(o.popup_group);
  ds.forEach((d,i)=>{h+=popSection(d,tt[i]||d,(DATA[d]||[]).filter(r=>String(r[pf])===String(row[kf])),grp[d])});
  $('#mbox').innerHTML=h;$('#modal').style.display='flex'}
-function closePopup(){$('#modal').style.display='none'}
+function closePopup(){$('#modal').style.display='none';hideMenus()}
+/* sort / filter in every pop-up table (user 25-Dec-26): ▾ in each header, same menu as the page tables; works on the shown cells, nothing is kept after closing */
+const pvKey=t=>{const x=String(t).trim();let m=/^(\d{1,2})-([A-Za-z]{3})[a-z]*-(\d{2,4})$/.exec(x);if(m){const i='janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase())/3;if(i>=0&&i%1===0)return (m[3].length===2?'20'+m[3]:m[3])+'-'+String(i+1).padStart(2,'0')+'-'+m[1].padStart(2,'0')}
+ return /^-?[\d,]+(\.\d+)?\s*%?$/.test(x)?+x.replace(/[,%\s]/g,''):x};
+function popInit(){$('#mbox').querySelectorAll('table').forEach(tb=>{if(tb._pt)return;const rs=[...tb.rows],hd=rs[0];if(!hd||rs.length<3||![...hd.cells].every(c=>c.tagName==='TH'))return;
+ const tot=rs.filter(r=>r.classList.contains('tot')),body=rs.slice(1).filter(r=>!tot.includes(r));if(body.length<2)return;tb._pt={hd,body,tot,all:body.slice(),f:{},s:null};
+ [...hd.cells].forEach((th,i)=>{const e=document.createElement('span');e.className='mb pmb';e.textContent='▾';e.dataset.ptc=i;e.title='Sort / filter';th.appendChild(e)});
+ const n=document.createElement('div');n.className='small pinfo';const box=tb.closest('.scroll')||tb;box.parentNode.insertBefore(n,box);tb._pt.info=n})}
+function popShow(tb){const P=tb._pt,ks=Object.keys(P.f);let n=0;P.all.forEach(r=>{const ok=ks.every(i=>P.f[i].has(ptx2(r,i)));r.style.display=ok?'':'none';if(ok)n++});
+ const L=P.all.slice();if(P.s)L.sort((a,b)=>{const x=ptx2(a,P.s.i),y=ptx2(b,P.s.i);if(x===''||y==='')return x===y?0:x===''?1:-1;return P.s.d*fsort(pvKey(x),pvKey(y),x,y)});
+ const par=P.all[0].parentNode;L.forEach(r=>par.appendChild(r));P.tot.forEach(r=>par.appendChild(r));
+ [...P.hd.cells].forEach((th,i)=>{const e=th.querySelector('.pmb');e.classList.toggle('on',i in P.f);e.textContent=P.s&&P.s.i===i?(P.s.d>0?'▲':'▼'):'▾'});
+ P.info.innerHTML=ks.length||P.s?`${ks.length?`Showing <b>${n}</b> of ${P.all.length} rows · `:''}<a href="#" data-ptclr="1">Clear sort / filter</a>`:'';P.info._tb=tb}
+/* cell text is read once (a hidden row has no innerText) */
+const ptx2=(r,i)=>{r._pt=r._pt||[];if(r._pt[i]==null)r._pt[i]=r.cells[i]?r.cells[i].textContent.trim().replace(/\s+/g,' '):'';return r._pt[i]};
+function popMenu(tb,i,at){const P=tb._pt,m=$('#thmenu'),o=Object.keys(P.f).filter(k=>+k!==i);
+ const vals=[...new Set(P.all.filter(r=>o.every(k=>P.f[k].has(ptx2(r,k)))).map(r=>ptx2(r,i)))].sort((a,b)=>fsort(pvKey(a),pvKey(b),a,b));const cur=P.f[i];
+ m.innerHTML=`<div class="it" data-ps="1">Sort A → Z / smallest first</div><div class="it" data-ps="-1">Sort Z → A / largest first</div><hr style="border:0;border-top:1px solid #edf0f3"><input type="text" id="ptq" placeholder="search values…"><div class="small"><label><input type="checkbox" id="pta"${!cur?' checked':''}> Select all</label></div>
+  <div class="vals">${vals.map((v,j)=>`<label><input type="checkbox" data-pv="${j}"${!cur||cur.has(v)?' checked':''}> ${v===''?'(blank)':esc(v.length>70?v.slice(0,68)+'…':v)}</label>`).join('')}</div><button class="btn sm" id="ptok">Apply</button> <button class="btn ghost sm" id="ptcl">Clear filter</button>`;
+ m.querySelectorAll('[data-ps]').forEach(x=>x.onclick=()=>{P.s={i,d:+x.dataset.ps};hideMenus();popShow(tb)});
+ const bx=()=>[...m.querySelectorAll('[data-pv]')],vis=b=>b.parentNode.style.display!=='none';
+ $('#ptq').oninput=e=>{const q=e.target.value.toLowerCase();bx().forEach(b=>{const h=vals[+b.dataset.pv].toLowerCase().includes(q);b.parentNode.style.display=h?'':'none';if(q)b.checked=h});$('#pta').checked=bx().filter(vis).every(b=>b.checked)};
+ $('#ptq').onkeydown=e=>{if(e.key==='Enter')$('#ptok').click()};
+ $('#pta').onchange=e=>bx().filter(vis).forEach(b=>b.checked=e.target.checked);
+ $('#ptok').onclick=()=>{const k=bx().filter(b=>b.checked&&vis(b)).map(b=>vals[+b.dataset.pv]);if(!k.length){toast('Tick at least one value');return}if(k.length===vals.length)delete P.f[i];else P.f[i]=new Set(k);hideMenus();popShow(tb)};
+ $('#ptcl').onclick=()=>{delete P.f[i];hideMenus();popShow(tb)};
+ m.style.display='block';const r=at.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;m.style.left=window.scrollX+Math.max(8,Math.min(r.left,innerWidth-w-12))+'px';m.style.top=window.scrollY+Math.max(8,r.bottom+h+8>innerHeight?innerHeight-h-8:r.bottom+4)+'px'}
+$('#mbox').addEventListener('click',ev=>{const b=ev.target.closest('[data-ptc]'),c=ev.target.closest('[data-ptclr]');if(b){ev.stopPropagation();popMenu(b.closest('table'),+b.dataset.ptc,b)}
+ else if(c){ev.preventDefault();const tb=c.closest('.pinfo')._tb;tb._pt.f={};tb._pt.s=null;popShow(tb)}});
+$('#modal').addEventListener('scroll',()=>hideMenus());
+new MutationObserver(()=>popInit()).observe($('#mbox'),{childList:true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePopup()});
 $('#modal').onclick=e=>{if(e.target.id==='modal')closePopup()};
 document.addEventListener('click',ev=>{const tr=ev.target.closest&&ev.target.closest('tr[data-pop]');if(!tr)return;const t=CONFIG.tiles.find(x=>String(x.Id)===tr.dataset.tile);const row=(t&&t._rows||[])[+tr.dataset.pop];if(row)openPopup(t,row)});
