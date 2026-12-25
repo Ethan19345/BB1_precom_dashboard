@@ -171,6 +171,7 @@ td.lnk{cursor:pointer}td.lnk:hover{background:#eef6fb}td.lnk .small{color:#1f5f8
 const DATA=/*__DATA__*/null;
 const LQPDATA=/*__LQP__*/null;
 const GSCC=/*__GSCC__*/null;
+const LTGS=/*__LTGS__*/null;
 const EDITKEY=/*__EDITKEY__*/null;
 const CONFIG=/*__CONFIG__*/null||DEFAULT_CONFIG();
 /* ================= built-in default (same as Dashboard Config.xlsx when it was created) ================= */
@@ -624,22 +625,79 @@ function applyLive(L){
    const op=t.tot-t.done;t.late=t.pcdac?(b||[]).filter(x=>x.c&&x.c>t.pcdac).map(x=>`${x.tag} ${x.type} (${dshow(x.c)})`).slice(0,12):[];
    t.st=t.pcdac?(op===0&&(!last||last<=t.pcdac)&&ao+bo===0?'Full':'Partial'):op===0&&ao+bo===0?'Ready for DAC':t.date&&t.date<cd?'Delay':'Not yet'})}
  PMSCC={};CT.filter(c=>/CC-DAC$/.test(c.name)).forEach(c=>{const k=c.sub+'|'+c.disc;if(!(k in PMSCC)||c.a)PMSCC[k]=c.a||''});
- LASTIT=IT;ccRemarks(IT);
+ LASTIT=IT;ccRemarks(IT);applyLT(IT,PL,CT);
  DATA.meta.live=L.at;DATA.meta.live_counts=L.counts;
 }
 /* keep the live file in this browser (IndexedDB) */
 const IDB=()=>new Promise((res,rej)=>{const q=indexedDB.open('bb1dash',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
 const idbSet=async(k,v)=>{try{const db=await IDB();await new Promise((r,j)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=r;tx.onerror=()=>j(tx.error)})}catch(e){}};
 const idbGet=async k=>{try{const db=await IDB();return await new Promise((r,j)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)})}catch(e){return null}};
+/* Leak Test page (user 25-Dec-26). LTGS = Google Sheet "N2/He Leak Test Monitor" read by tools/leaktest.py at the daily upload.
+   Progress = LT Status COMPLETED %; Status: 100 % Completed, above 0 Partial, 0 = Delay when the planned start has passed, else Not started;
+   Actual start = earliest TEST DATE, Actual finish = latest TEST DATE when 100 %. Remark = ITR-B sign-off from PMS (P01-B / P03-B, tag CPPT-ON-LT-TP-xx-<subsystem>).
+   Issues = construction (CC-DAC Piping / Mechanical / Instrument, open punch, P05-A, hydrotest, reinstatement, piping punch), instrument valves (blue note not Done), vendor package. */
+const LTD=['Piping','Mechanical','Instrument'],LTAB={lt_dac:[['Subsystem','sub'],['Discipline','disc'],['CC-DAC (Google Sheet)','gs'],['Actual','act','date'],['CC-DAC in PMS','pms'],['ITR-A open','ia','num'],['Punch A open','pa','num_red'],['Punch B open','pb','num'],['Punch C open','pc','num']],
+ lt_punch:[['Cat.','cat'],['Subsystem','sub'],['Group','pcat'],['Phase','phase'],['Punch no','no'],['Tag','tag'],['Defect','desc','small',300],['Action by','by'],['Clearance','due','date']],
+ lt_itr:[['Subsystem','sub'],['Type','type'],['Tag','tag'],['Description','desc','small'],['Signed off','c','date'],['Status','st','pill']],
+ lt_valve:[['Part','part'],['Valve','v'],['Remaining issue','n'],['Venting point','vent']],
+ lt_vendor:[['Part','part'],['Vendor package / punch','ven','small',520]],
+ lt_hand:[['Part','part'],['Leak test plan','plan','small',140],['Hydrotest','ht','small',120],['Reinstatement','rein','small',210],['Piping punch','pun','small',150],['Piping DAC','pdac','small',130],['MEC DAC','mdac','small',130],['Remark','rem','small',130]]};
+function ltLayout(){if(!LTGS||CONFIG._lt)return;CONFIG._lt=1;const C=CONFIG.columns,col=(t,o,h,f,fm,w,e)=>({Table:t,Order:o,Header:h,Field:f,Format:fm||'text',Edit:e||null,Width:w||null,Show:'Y'});
+ const old=C.filter(c=>c.Table==='lt'),keep=C.filter(c=>c.Table!=='lt'),L=[];
+ old.forEach(c=>{if(c.Field==='cc')return;if(c.Field==='status')L.push(col('lt',0,'Progress','p','bar',90));L.push(c.Field==='desc'?Object.assign({},c,{Edit:'popup'}):c.Field==='tp'?Object.assign({},c,{Width:72}):c);if(c.Field==='remark')L.push(col('lt',0,'Issues','issues','pre',380,'popup'))});
+ L.forEach((c,i)=>c.Order=i+1);CONFIG.columns=keep.concat(L);
+ Object.entries(LTAB).forEach(([t,a])=>a.forEach((c,i)=>CONFIG.columns.push(col(t,i+1,c[0],c[1],c[2],c[3]))));
+ const p=CONFIG.pages.find(x=>x.Id==='lt');if(p){p.Note='Progress, test dates and issues: Google Sheet "N2/He Leak Test Monitor" of '+dshow(LTGS.date)+'. Completed = 100 %, Partial = above 0 %, Delay = 0 % with the planned start passed. ITR-B sign-off, CC-DAC and punch: PMS. Click a Description or an Issues cell for the CC-DAC status, ITR-B, valves, vendor package and open punch list.';
+  p.Options='popup=lt_dac,lt_itr,lt_valve,lt_vendor,lt_hand,lt_punch; key=tp; popup_titles=CC-DAC status by subsystem (Piping, Mechanical, Instrument)|Leak test ITR-B in PMS|Instrument valves – remaining issues|Vendor package issues|Construction handover|Open punch (PMS); popup_group=lt_punch:disc:Piping|Mechanical|Instrument'}}
+function applyLT(IT,PL,CT){if(!LTGS||!Array.isArray(DATA.lt))return;ltLayout();
+ const G={},H={};LTGS.rows.forEach(r=>G[r.tp]=r);LTGS.hand.forEach(h=>(H[h.tp]=H[h.tp]||[]).push(h));
+ const today=LTGS.date,GR={};if(GSCC&&Array.isArray(GSCC.rows))GSCC.rows.forEach(a=>{GR['CPPT-'+String(a[0]).replace('.','-')+'|'+a[1]]=a});
+ const T={lt_dac:[],lt_itr:[],lt_valve:[],lt_vendor:[],lt_hand:[],lt_punch:[]},ITB={},IAO={},PO={},CC={};
+ if(IT)IT.forEach(x=>{const m=/^CPPT-ON-LT-TP-(\d+[A-Z]?)-(\d\d-\d\d)$/.exec(String(x.tag||'').trim());if(m&&x.type.endsWith('-B'))(ITB['TP-'+m[1]]=ITB['TP-'+m[1]]||[]).push(Object.assign({s2:m[2]},x));
+  if(x.type.endsWith('-A')&&!x.c)IAO[x.sub+'|'+x.disc]=(IAO[x.sub+'|'+x.disc]||0)+1});
+ if(PL)PL.forEach(x=>{const k=x.sub+'|'+x.disc;(PO[k]=PO[k]||[]).push(x)});
+ if(CT)CT.filter(c=>/CC-DAC$/.test(c.name)).forEach(c=>{const k=c.sub+'|'+c.disc;if(!(k in CC)||c.a)CC[k]=c.a||''});
+ DATA.lt.forEach(r=>{const g=G[r.tp];if(!g)return;if(r._rm0==null)r._rm0=r.remark||'';r.cc='';
+  r.p=g.p;r.as_=g.a;r.af=g.p>=1?g.z:'';r.status=g.p>=1?'Completed':g.p>0?'Partial':r.ps&&r.ps<today?'Delay':'Not started';
+  const its=ITB[r.tp]||[],ns=its.filter(x=>x.c).length,rm=[],shSigned=/signed/i.test(g.itr);
+  if(its.length){const ds=its.map(x=>x.c).filter(Boolean).sort();
+   rm.push('ITR-B: '+(ns===its.length?`all ${ns} signed off ${dshow(ds[ds.length-1])}`:`${ns} of ${its.length} signed off`)+' (PMS).');
+   if(shSigned&&ns<its.length)rm.push('Check: the sheet says "'+g.itr+'" but PMS has '+(its.length-ns)+' ITR-B open.');
+   if(!shSigned&&ns===its.length)rm.push('Check: signed off in PMS, not in the sheet.');
+   if(g.p>=1&&ns<its.length)rm.push('Test 100 % – ITR-B sign-off pending.')}
+  else if(IT)rm.push('ITR-B: no leak test ITR-B in PMS.');else if(g.itr)rm.push('ITR-B (sheet): '+g.itr+'.');
+  if(g.pack)rm.push('Test pack: '+g.pack+'.');
+  if(g.p<1){const o=r._rm0.split('\n').filter(l=>l.trim()&&!/^(LT result|HT|DAC)\s*:/i.test(l)).map(l=>l.replace(/^Remark:\s*/i,''));if(o.length)rm.push('Last report: '+o.join(' '))}
+  r.remark=rm.join('\n');
+  const subs=[...new Set(g.subs.concat(its.map(x=>x.s2)))].sort(),dc={},pc={A:0,B:0,C:0};
+  subs.forEach(s=>LTD.forEach(d=>{const k='CPPT-'+s+'|'+d,pl=PO[k]||[],a=GR[k];pl.forEach(x=>{pc[x.cat]=(pc[x.cat]||0)+1;T.lt_punch.push({tp:r.tp,sub:s,disc:d,cat:x.cat,pcat:x.pcat,phase:x.phase,no:x.no,tag:x.tag,desc:x.desc,by:x.by,due:x.due})});
+   if(!(k in CC)&&!a&&!pl.length)return;const st=a?gsStatus({wd:a[2],cc:a[3]}).replace(/\.$/,''):'Not in the sheet',sg=/Completed|Partial/.test(st);
+   if(k in CC||a){const z=dc[d]=dc[d]||[0,0];z[1]++;if(sg)z[0]++}
+   const n=c=>pl.filter(x=>x.cat===c).length;T.lt_dac.push({tp:r.tp,sub:s,disc:d,gs:st,act:sg&&a?a[4]:'',pms:k in CC?(CC[k]?'Signed '+dshow(CC[k]):'Not signed'):'-',ia:IAO[k]||0,pa:n('A'),pb:n('B'),pc:n('C')})}));
+  its.forEach(x=>T.lt_itr.push({tp:r.tp,sub:x.s2,type:x.type,tag:x.tag,desc:x.td,c:x.c,st:x.c?'Completed':'Open'}));
+  const hs=H[r.tp]||[],L=[],un=a=>[...new Set(a.filter(Boolean))],ho=f=>un(hs.map(h=>h[f]&&!/^done$/i.test(h[f])?(h.part?h.part+': ':'')+h[f]:'')),cut=t=>t.length>170?t.slice(0,167)+'…':t;
+  hs.forEach(h=>{h.val.forEach(v=>T.lt_valve.push({tp:r.tp,part:h.part||'-',v:v[0],n:v[1],vent:v[2]?'Yes':''}));if(h.ven)T.lt_vendor.push({tp:r.tp,part:h.part||'-',ven:h.ven});T.lt_hand.push(Object.assign({},h,{part:h.part||'-'}))});
+  const ds=LTD.filter(d=>dc[d]);if(ds.length)L.push('CC-DAC signed: '+ds.map(d=>`${d} ${dc[d][0]}/${dc[d][1]}`).join(' · '));
+  if(PL)L.push(`Open punch: A ${pc.A} · B ${pc.B}`+(pc.C?` · C ${pc.C}`:''));
+  if(g.p<1){const q=LTGS.ready[r.tp];if(q&&q[0]<q[1])L.push(`P05-A: ${q[0]} of ${q[1]} completed`);
+   ho('ht').forEach(t=>L.push('Hydrotest: '+cut(t)));ho('rein').forEach(t=>L.push('Reinstatement: '+cut(t)));ho('pun').forEach(t=>L.push('Piping punch: '+cut(t)));
+   const v=un(hs.flatMap(h=>h.val.map(x=>x[0]+' '+x[1])));if(v.length)L.push('Instrument valve: '+v.join(', '));
+   ho('ven').forEach(t=>L.push('Vendor package: '+cut(t)));ho('rem').forEach(t=>L.push('Remark: '+cut(t)))}
+  r.issues=L.join('\n')});
+ const co={A:0,B:1,C:2};T.lt_punch.sort((a,b)=>(co[a.cat]??3)-(co[b.cat]??3)||a.sub.localeCompare(b.sub));Object.assign(DATA,T);
+ const K=DATA.kpi,w0=DATA.meta.ws,w1=DATA.meta.we,inw=x=>x&&x.slice(0,10)>=w0&&x.slice(0,10)<=w1,n=s=>DATA.lt.filter(r=>r.status===s).length;
+ K.lt_t=DATA.lt.filter(r=>inw(r.pf)).length;K.lt_a=DATA.lt.filter(r=>r.status==='Completed'&&inw(r.af)).length;K.lt_done=n('Completed');K.lt_total=DATA.lt.length;
+ K.lt_label=`${K.lt_done} of ${K.lt_total} TPs completed · ${n('Partial')} partial · ${n('Delay')} delayed`}
 if(DATA&&Array.isArray(DATA.cc))ccRemarks(null);
+if(DATA)applyLT(null,null,null);
 ccSync();
 const BASE=JSON.parse(JSON.stringify(DATA));
 function useLive(L,quiet){if(!L||L.source!=='BB1 PMS live'){toast('Not a BB1 PMS live file');return}
  const rep=new Date(DATA.meta.cutoff+'T23:59:59');if(new Date(L.at)<new Date(BASE.meta.cutoff+'T00:00:00')){if(!quiet)toast('This PMS file is older than the report – not used');return}
  Object.keys(DATA).forEach(k=>delete DATA[k]);Object.assign(DATA,JSON.parse(JSON.stringify(BASE)));applyLive(L);renderAll();liveInfo();if(!quiet)toast('PMS data of '+new Date(L.at).toLocaleString('en-GB')+' loaded')}
 function liveInfo(){const el=$('#liveTag');const L=DATA.meta.live;const lt=L?new Date(L).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
- const txt=L?`PMS data <b>${lt}</b> – checksheets, punch, certificates and this week's ITR-B. Report cut-off ${esc(DATA.meta.cutoff_label||dshow(DATA.meta.cutoff))} – plans, CC-DAC, FTP, leak test`:'';
- const RLm=DATA.meta.rolled;const txt2=RLm?`Week moved to the PMS week <b>${esc(DATA.meta.week)}</b>: weekly plans recalculated from the report's N02 / revised dates, CC-DAC from the Current CC-DAC plan, actuals from PMS. Leak test = last report (${esc(RLm.week)}).`:'';
+ const txt=L?`PMS data <b>${lt}</b> – checksheets, punch, certificates and this week's ITR-B. Report cut-off ${esc(DATA.meta.cutoff_label||dshow(DATA.meta.cutoff))} – plans, FTP${LTGS?'':', leak test'}${LTGS?`. Leak test: Google Sheet of ${dshow(LTGS.date)}`:''}`:'';
+ const RLm=DATA.meta.rolled;const txt2=RLm?`Week moved to the PMS week <b>${esc(DATA.meta.week)}</b>: weekly plans recalculated from the report's N02 / revised dates, CC-DAC from the Current CC-DAC plan, actuals from PMS. ${LTGS?'':`Leak test = last report (${esc(RLm.week)}).`}`:'';
  const c0=$('#cut0');if(c0)c0.innerHTML=L?`PMS data <b>${lt}</b>`:`Cut-off <b>${esc(DATA.meta.cutoff_label||dshow(DATA.meta.cutoff))}</b>`;
  if(el)el.innerHTML=txt?`<span class="sep">|</span><span class="livebar">${txt}</span>`+(txt2?`<br><span class="livebar roll">${txt2}</span>`:''):'';
  if(RLm){const w=document.querySelector('#desc b');const ws=[...document.querySelectorAll('#desc span')].find(x=>/Reporting week/.test(x.textContent));if(ws)ws.innerHTML=`Reporting week <b>${esc(DATA.meta.week)}</b>`;$('#who').textContent=DATA.meta.week}

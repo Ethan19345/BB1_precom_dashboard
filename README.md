@@ -14,6 +14,7 @@ passphrase-protected page. **No readable project data is stored in this reposito
 | `base/lqp_live.sealed` | newest LQP PMS file (LQ TOPSIDE), sealed; uploaded daily |
 | `base/lqp_base.sealed` | LQP schedule dates, issues and document status (zip), sealed; changes only when these change |
 | `base/priority.sealed` | priority packages shown in the CC-DAC Plan remark, sealed |
+| `base/leaktest.sealed` | Leak Test page: progress, test dates, handover issues from the leak test Google Sheet, made by `tools/leaktest.py`, sealed |
 | `base/mdr.sealed` | FTP returned code / IVS status (CPP + LQP) from the Master Document Register, made by `tools/mdrstat.py`, sealed |
 | `tools/lqp.py` | builds the LQP module data at every publish |
 | `.github/workflows/refresh.yml` | schedule (every 4 h), manual "Run workflow", and run on every new weekly dashboard |

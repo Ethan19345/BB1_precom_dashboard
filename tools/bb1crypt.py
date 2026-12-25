@@ -163,6 +163,14 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
             html = html[:i] + json.dumps(D, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + html[k:]
         except Exception as e:
             print('::warning::priority list not added:', type(e).__name__)
+    lt = os.path.join(b_, 'leaktest.sealed')   # Leak Test page: Google Sheet progress / issues (tools/leaktest.py)
+    if os.path.exists(lt) and '/*__LTGS__*/null' in html:
+        try:
+            g = json.loads(unseal(lt)); assert g['rows']
+            html = html.replace('/*__LTGS__*/null', json.dumps(g, ensure_ascii=False).replace('</', '<\\/'), 1)
+            print('leak test sheet of', g['date'], '-', len(g['rows']), 'test packs')
+        except Exception as e:
+            print('::warning::leak test sheet not added:', type(e).__name__)
     mdr = None
     if os.path.exists(os.path.join(b_, 'mdr.sealed')):
         try:
