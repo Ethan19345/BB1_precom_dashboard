@@ -228,15 +228,15 @@ const EDTYPES={ftp_start:{kind:'date',key:r=>'fs|'+r.no,extra:r=>({ftp:r.no})},f
  cc_remark:{kind:'concern',pen:1,part:'remark_man',auto:'remark_auto',key:r=>'crm|'+r.sub+'|'+r.disc,extra:r=>({sub:r.sub,disc:r.disc})},
  ftp_cons:{kind:'concern',pen:1,key:r=>'fcs|'+r.no,extra:r=>({ftp:r.no})}};
 function edIn(type,r,base){const T=EDTYPES[type];if(!T)return'';const id=T.key(r),e=ED[id];const ex=esc(JSON.stringify(T.extra(r)));
- if(T.kind==='date'){const b=(base||'').slice(0,10);return `<input type="date" class="ed${e?' dirty':''}" data-id="${id}" data-type="${type}" data-base="${b}" data-extra="${ex}" value="${e?e.value:b}">`}
- return `<textarea class="ed${e?' dirty':''}" data-id="${id}" data-type="${type}" data-base="" data-extra="${ex}" placeholder="add…">${esc(e?e.value:'')}</textarea>`}
+ if(T.kind==='date'){const b=(base||'').slice(0,10);return `<input type="date" class="ed${e&&!edDone(e)?' dirty':''}" data-id="${id}" data-type="${type}" data-base="${b}" data-extra="${ex}" value="${e?e.value:b}">`}
+ return `<textarea class="ed${e&&!edDone(e)?' dirty':''}" data-id="${id}" data-type="${type}" data-base="" data-extra="${ex}" placeholder="add…">${esc(e?e.value:'')}</textarea>`}
 const CSD=(DATA&&DATA.cs_types)||{};
 const ann=(v,skip)=>{const h=esc(v);return skip?h:h.replace(/\b([A-Z]\d{1,3}-[AB])\b/g,(m,k)=>CSD[k]?`${k} <span class="csd">(${esc(CSD[k])})</span>`:m)};
 const BANDBG={Backlog:'#ffe7a8','This week':'#d4f3dc','Next week':'#e5f0fa',Completed:'#c9ead3','Signed (partial)':'#fdecc8',Later:'#f1f3f5'};
 function cell(c,r,ri){const v=c.Field?r[c.Field]:'';const f=String(c.Format||'text');
  const T=EDTYPES[c.Edit];
  if(T&&T.pen){const id=T.key(r),e=ED[id];const shown=T.part?[r[T.auto],e?manLines(e.value):(r[T.part]||'')].filter(Boolean).join('\n'):e?e.value:v;const inner=cell(Object.assign({},c,{Edit:''}),Object.assign({},r,{[c.Field]:shown}));
-  return inner.replace(/^<td([^>]*)>/,(m,a)=>{let at=a;if(e)at=/class="/.test(at)?at.replace('class="','class="pend '):at+' class="pend"';return `<td${at} data-pen="${esc(c.Edit)}" data-ri="${ri}" data-f="${esc(c.Field)}"${e?` title="Pending edit by ${esc(e.by||'')} – not yet in the report"`:''}>`}).replace(/<\/td>$/,'<span class="pen" title="Edit">✎</span></td>')}
+  return inner.replace(/^<td([^>]*)>/,(m,a)=>{let at=a;if(e&&!edDone(e))at=/class="/.test(at)?at.replace('class="','class="pend '):at+' class="pend"';return `<td${at} data-pen="${esc(c.Edit)}" data-ri="${ri}" data-f="${esc(c.Field)}"${e?(edDone(e)?` title="Edit by ${esc(e.saved_by||e.by||'')} – embedded (Save edits)"`:` title="Pending edit by ${esc(e.by||'')} – click Save edits to embed"`):''}>`}).replace(/<\/td>$/,'<span class="pen" title="Edit">✎</span></td>')}
  if(/^popup(:|$)/.test(String(c.Edit||'')))return cell(Object.assign({},c,{Edit:''}),r).replace(/^<td([^>]*)>/,(m,a)=>`<td${a} class="lnk" data-popi="${ri}" data-pop="${esc(String(c.Edit).split(':')[1]||'')}" title="Click for details">`);
  if(c.Edit)return `<td>${edIn(c.Edit,r,v)}</td>`;
  switch(f){case'num':return `<td class="n">${fmt(v)}</td>`;case'num1':return `<td class="n">${fmt(v,1)}</td>`;case'num_hl':return `<td class="n hl">${fmt(v)}</td>`;
@@ -385,7 +385,7 @@ document.addEventListener('click',ev=>{const pen=ev.target.closest&&ev.target.cl
  $('#pok').onclick=()=>{const who=$('#pnm').value.trim();if(!who){toast('Please type your name');$('#pnm').focus();return}try{localStorage.setItem('bb1dash-name',who)}catch(_){};$('#uname').value=who;
   let v=$('#pv').value;if(T.kind==='concern'){const ol=orig.split('\n').map(x=>x.trim());v=v.split('\n').map(x=>x.replace(/\s+$/,'')).filter(x=>x.trim()).map(x=>ol.includes(x.trim())||/^- \d\d-\w{3}( \d\d:\d\d)? \(/.test(x.trim())?x:`- ${stamp()} (${who}): ${x.trim().replace(/^[-•]\s*/,'')}`).join('\n')}
   else v=v.trim();
-  if(v===orig.trim()||(T.kind==='date'&&v===orig.slice(0,10)))delete ED[eid];else ED[eid]=Object.assign({id:eid,type,value:v,by:who,at:new Date().toISOString(),was:orig},T.extra(row));saveLocal();fin()};
+  if(v===orig.trim()||(T.kind==='date'&&v===orig.slice(0,10))){if(e&&e.saved!=null){e.value=JSON.parse(JSON.stringify(e.saved));e.by=e.saved_by||e.by}else delete ED[eid]}else ED[eid]=Object.assign({id:eid,type,value:v,by:who,at:new Date().toISOString(),was:orig},T.extra(row),e&&e.saved!=null?{saved:e.saved,saved_by:e.saved_by}:{});saveLocal();fin()};
  const pv=$('#pv');pv.focus()});
 /* ---------------- row pop-up on a page (Pages Options: popup=ds,ds; key=f+f; popup_titles=a|b) ---------------- */
 document.addEventListener('click',ev=>{const td=ev.target.closest&&ev.target.closest('td[data-popi]');if(!td||ev.target.closest('.pen'))return;const id=td.closest('table').dataset.pg;const p=CONFIG.pages.find(x=>x.Id===id);const row=PG[id][+td.dataset.popi];
@@ -624,7 +624,7 @@ function applyLive(L){
    const op=t.tot-t.done;t.late=t.pcdac?(b||[]).filter(x=>x.c&&x.c>t.pcdac).map(x=>`${x.tag} ${x.type} (${dshow(x.c)})`).slice(0,12):[];
    t.st=t.pcdac?(op===0&&(!last||last<=t.pcdac)&&ao+bo===0?'Full':'Partial'):op===0&&ao+bo===0?'Ready for DAC':t.date&&t.date<cd?'Delay':'Not yet'})}
  PMSCC={};CT.filter(c=>/CC-DAC$/.test(c.name)).forEach(c=>{const k=c.sub+'|'+c.disc;if(!(k in PMSCC)||c.a)PMSCC[k]=c.a||''});
- ccRemarks(IT);
+ LASTIT=IT;ccRemarks(IT);
  DATA.meta.live=L.at;DATA.meta.live_counts=L.counts;
 }
 /* keep the live file in this browser (IndexedDB) */
@@ -786,18 +786,20 @@ function renderDash(){$('#v-dash').innerHTML=CONFIG.tiles.map(t=>String(t.Type)=
 function renderPages(){$('#pages').innerHTML=CONFIG.pages.map(p=>`<div id="v-${esc(p.Id)}" class="sec"><div class="card"><h3>${esc(p['Menu label'])}</h3>${p.Note?`<div class="note">${esc(p.Note)}</div>`:''}<div id="pb-${esc(p.Id)}">${opts(p.Options).undev?undevHTML(p['Menu label']):opts(p.Options).editable?hlHTML(p):opts(p.Options).skyline?skyHTML(p):pageHTML(p)}</div></div></div>`).join('');
  $$('.sec').forEach(s=>s.classList.toggle('on',s.id==='v-'+CUR))}
 function renderEdits(){const l=Object.values(ED);const lab={hl_table:'Highlights table',cc_plan:'CC-DAC current plan',cc_remark:'CC-DAC remark',ftp_cons:'FTP constraints',precom_concern:'Pre-Com concern',cc_actual:'CC-DAC actual date',cc_pqc:'CC-DAC PQC PIC',cc_pic:'CC-DAC PTSC/McP PIC',precom_remark:'Pre-Com remark',ftp_start:'FTP revised start',precom_start:'Pre-Com revised start',precom_completion:'Pre-Com revised finish',ftp_completion:'FTP revised completion',ftp_constraint:'FTP new constraint'};
- const te=$('#te');if(!te)return;te.innerHTML=l.length?`<table><tr><th>Type</th><th>Item</th><th>Value</th><th>Edited</th><th></th></tr>`+l.map(e=>`<tr><td>${lab[e.type]||esc(e.type)}</td><td>${esc(e.ftp||((e.sub||'')+' '+(e.disc||'')))}</td><td class="pre">${e.type==='hl_table'?`${e.value.rows.length} rows, ${e.value.cols.length} extra columns, ${e.value.deleted.length} deleted`:esc(/start|completion|actual/.test(e.type)?dshow(e.value):e.value)}</td><td class="small">${new Date(e.at).toLocaleString('en-GB')}</td><td><button class="btn ghost sm" data-del="${esc(e.id)}">Remove</button></td></tr>`).join('')+'</table>':'<div class="small">No pending edits.</div>'}
+ const te=$('#te');if(!te)return;te.innerHTML=l.length?`<table><tr><th>Type</th><th>Item</th><th>Value</th><th>Edited</th><th>Status</th><th></th></tr>`+l.map(e=>`<tr><td>${lab[e.type]||esc(e.type)}</td><td>${esc(e.ftp||((e.sub||'')+' '+(e.disc||'')))}</td><td class="pre">${e.type==='hl_table'?`${e.value.rows.length} rows, ${e.value.cols.length} extra columns, ${e.value.deleted.length} deleted`:esc(/start|completion|actual|plan/.test(e.type)?dshow(e.value):e.value)}</td><td class="small">${new Date(e.at).toLocaleString('en-GB')}</td><td>${edDone(e)?'<span class="pill p-Full">Embedded</span>':'<span class="pill p-Partial">Pending</span>'}</td><td><button class="btn ghost sm" data-del="${esc(e.id)}">Remove</button></td></tr>`).join('')+'</table>':'<div class="small">No edits.</div>'}
 
 /* ---------------- edits ---------------- */
 document.addEventListener('change',ev=>{const t=ev.target;if(!t.classList||!t.classList.contains('ed')||!t.dataset.id)return;
- const id=t.dataset.id,v=t.value.trim();if(!v||v===t.dataset.base){delete ED[id];t.classList.remove('dirty')}
- else{ED[id]=Object.assign({id,type:t.dataset.type,value:v,at:new Date().toISOString()},JSON.parse(t.dataset.extra||'{}'));t.classList.add('dirty')}saveLocal()});
+ const id=t.dataset.id,v=t.value.trim();if(!v||v===t.dataset.base){const o=ED[id];if(v&&o&&o.saved!=null&&v===o.saved)o.value=o.saved;else delete ED[id];t.classList.remove('dirty')}
+ else{const o=ED[id];ED[id]=Object.assign({id,type:t.dataset.type,value:v,at:new Date().toISOString()},JSON.parse(t.dataset.extra||'{}'),o&&o.saved!=null?{saved:o.saved,saved_by:o.saved_by}:{});t.classList.add('dirty')}saveLocal()});
 document.addEventListener('click',ev=>{const d=ev.target.dataset&&ev.target.dataset.del;if(d){delete ED[d];saveLocal();renderAll()}});
 $('#saveBtn').onclick=()=>{if(VIEWOLD){toast('Viewing imported data – go back to current data before saving edits');return}const l=Object.values(ED);if(!l.length){toast('No edits to save.');return}
  const name=($('#uname').value||'').trim();if(!name){go('edits');toast('Please type your name first.');$('#uname').focus();return}
+ const np=l.filter(e=>!edDone(e)).length;
+ if(!confirm(`Save edits: embed all ${l.length} edit${l.length>1?'s':''}${np&&np<l.length?` (${np} new / changed)`:''} into their sections now?\n\nOK = Yes: the values replace the ones shown in each section (CC-DAC Plan, Pre-Com, FTP, Highlights) and the edits file is downloaded.\nCancel = No: nothing changes, the edits stay pending.`))return;
  const out={source:'BB1 weekly dashboard',report_cutoff:DATA.meta.cutoff,saved_at:new Date().toISOString(),by:name,edits:l.map(e=>Object.assign({by:name},e))};
  const ts=new Date(),p=n=>String(n).padStart(2,'0');const fn=`BB1 Dashboard edits ${ts.getFullYear()}${p(ts.getMonth()+1)}${p(ts.getDate())}-${p(ts.getHours())}${p(ts.getMinutes())} ${name.replace(/[^\w.-]+/g,'_')}.json`;
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));a.download=fn;a.click();l.forEach(e=>{if(REVT[e.type])ED[e.id].saved=e.value});saveLocal();renderAll();toast('Saved '+fn+' – put it in '+TH.edits_folder+(l.some(e=>REVT[e.type])?'. KPIs now use the revised dates.':''))};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));a.download=fn;a.click();l.forEach(e=>{ED[e.id].saved=JSON.parse(JSON.stringify(e.value));ED[e.id].saved_by=e.by||name;ED[e.id].by=e.by||name});saveLocal();renderAll();toast(`Embedded ${l.length} edit${l.length>1?'s':''} into the dashboard and saved ${fn} – put it in ${TH.edits_folder}`+(l.some(e=>REVT[e.type])?'. KPIs now use the revised dates.':''))};
 $('#loadBtn').onclick=()=>$('#loadFile').click();
 $('#loadFile').onchange=ev=>{const f=ev.target.files[0];if(!f)return;f.text().then(t=>{const j=JSON.parse(t);(j.edits||[]).forEach(e=>ED[e.id]=e);saveLocal();renderAll();toast(j.backup?`Backup of ${j.backup} restored: ${(j.edits||[]).length} edits`:`Loaded ${(j.edits||[]).length} edits`)}).catch(()=>toast('Not a dashboard edits file'))};
 $('#clearBtn').onclick=()=>{if(Object.keys(ED).length&&confirm('Clear all edits kept in this browser?')){ED={};saveLocal();renderAll()}};
@@ -810,7 +812,7 @@ function buildSide(){$('#side').innerHTML=`<div class="logo"><img src="${LOGO}" 
 buildSide();
 function go(v){CUR=v;$$('#side a').forEach(a=>a.classList.toggle('on',a.dataset.go===v));$('#v-dash').style.display=v==='dash'?'grid':'none';$$('.sec').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));window.scrollTo(0,0);if(CONFIG.pages.some(p=>p.Id===v&&opts(p.Options).skyline)){SKZ=null;requestAnimationFrame(skyFit)}}
 $$('#side a').forEach(a=>a.onclick=()=>go(a.dataset.go));
-function renderAll(){try{applyRev()}catch(e){console.error(e)}renderDash();renderPages();renderEdits();requestAnimationFrame(()=>{const z=document.getElementById('skyz');if(z&&z.offsetParent){skySize();skyApply()}})}
+function renderAll(){try{applyEd()}catch(e){console.error(e)}try{applyRev()}catch(e){console.error(e)}renderDash();renderPages();renderEdits();requestAnimationFrame(()=>{const z=document.getElementById('skyz');if(z&&z.offsetParent){skySize();skyApply()}})}
 $('#brandT').textContent='☰ '+TH.brand;$('#brandT').title='Hide / show the menu';$('#brandT').insertAdjacentHTML('beforebegin',`<img class="blogo" src="${LOGO}" alt="PTSC M&amp;C">`);try{if(localStorage.getItem('bb1dash-noside')==='1')document.body.classList.add('noside')}catch(e){}const DPR0=window.devicePixelRatio||1;let DPRc=DPR0;function fitW(){const side=document.body.classList.contains('noside')?0:230;const base=window.innerWidth*(window.devicePixelRatio||1)/DPR0;document.documentElement.style.setProperty('--mw',Math.max(1100,Math.round(base-side-17))+'px')}fitW();window.addEventListener('resize',()=>{const d=window.devicePixelRatio||1;if(Math.abs(d-DPRc)>0.001){DPRc=d;return}fitW()});$('#brandT').onclick=()=>{const on=document.body.classList.toggle('noside');fitW();try{localStorage.setItem('bb1dash-noside',on?'1':'0')}catch(e){};if(CUR!=='dash')try{rePage(CUR)}catch(e){}};$('#titleT').textContent=TH.title;$('#ptitle').textContent=TH.page_title;$('#info').title=TH.info;document.title=TH.title+' – '+TH.page_title;
 function buildDesc(){$('#desc').innerHTML=`<span id="cut0">Cut-off <b>${esc(DATA.meta.cutoff_label||dshow(DATA.meta.cutoff))}</b></span><span class="sep">|</span><span>Reporting week <b>${esc(DATA.meta.week)}</b></span><span class="sep">|</span><span>Report built <b>${esc(DATA.meta.generated)}</b></span><span class="sep">|</span><span>Source: ${esc(DATA.meta.source)}</span><span id="liveTag"></span>`;$('#who').textContent=DATA.meta.week}
 buildDesc();
@@ -836,8 +838,27 @@ let LKT=0;new MutationObserver(()=>{if(!LKT)LKT=requestAnimationFrame(()=>{LKT=0
 /* ---------------- revised dates -> KPI (user 20-Dec-26): no revised date = N02; a revised start / finish typed in the dashboard and saved with
    'Save edits' replaces it for the KPIs (same formulas as the report: Pre-Com Plan O / Q / K, FTP N / P / I / T / U) until the weekly run writes it ---------------- */
 const REVT={ftp_start:1,ftp_completion:1,precom_start:1,precom_completion:1};
+/* ---------------- Save edits = embed (user 25-Dec-26): after Yes, every edit is written into its section (row data of the page) and kept in this browser;
+   the dashboard then works with the edited values (CC-DAC band / remark / KPI, Pre-Com concerns, FTP constraints). A later change stays pending until the next Save edits ---------------- */
+const edDone=e=>!!e&&e.saved!=null&&JSON.stringify(e.saved)===JSON.stringify(e.value);
+let LASTIT=null;
+const EMB={cc_plan:['cc','plan'],cc_actual:['cc','act'],cc_pqc:['cc','pqc'],cc_pic:['cc','pic'],cc_remark:['cc','remark_man'],
+ precom_concern:['precom','conc'],precom_remark:['precom','conc','add'],ftp_cons:['ftp','cons'],ftp_constraint:['ftp','cons','add']};
+function applyEd(){if(!DATA)return;const touched=new Set();
+ Object.values(EMB).forEach(([ds,f])=>{(DATA[ds]||[]).forEach(r=>{if(r._eo&&f in r._eo){r[f]=r._eo[f];delete r._eo[f]}})});
+ (DATA.skyline||[]).forEach(t=>{if(t._eo&&'conc' in t._eo){t.conc=t._eo.conc;delete t._eo.conc}});
+ const ccAct=[];
+ Object.values(ED).filter(e=>e.saved!=null&&EMB[e.type]).sort((a,b)=>String(a.at).localeCompare(String(b.at))).forEach(e=>{const[ds,f,add]=EMB[e.type];
+  const hit=r=>e.ftp!=null?String(r.no)===String(e.ftp):(r.sub===e.sub&&r.disc===e.disc);
+  const val=e.type==='cc_remark'?manLines(e.saved):e.saved;
+  const put=r=>{r._eo=r._eo||{};if(!(f in r._eo))r._eo[f]=r[f];const line=`- ${dshow(String(e.at).slice(0,10)).replace(/-\d\d$/,'')} (${e.saved_by||e.by||''}): ${val}`;
+   r[f]=add?[String(r[f]||'').trim(),line].filter(Boolean).join('\n'):val};
+  (DATA[ds]||[]).filter(hit).forEach(r=>{put(r);if(e.type==='cc_actual')ccAct.push([r,val])});touched.add(ds);
+  if(ds==='precom')(DATA.skyline||[]).filter(hit).forEach(t=>{t._eo=t._eo||{};if(!('conc' in t._eo))t._eo.conc=t.conc;t.conc=(DATA.precom.find(hit)||{}).conc||t.conc})});
+ if(Array.isArray(DATA.cc)){ccRemarks(LASTIT);
+  if(ccAct.length){ccAct.forEach(([r,v])=>{r.act=v});if(DATA.kpi)DATA.kpi.cc_a=DATA.cc.filter(ccWk).length}}}
 const dN=s=>s?Math.round(Date.parse(String(s).slice(0,10)+'T00:00:00Z')/864e5):null;
-function applyRev(){if(MOD!=='CPP'||!DATA.precom)return;const RL=!!DATA.meta.rolled,ws=dN(DATA.meta.ws),cut=dN(RL?DATA.meta.rolled.today:DATA.meta.cutoff);const sv=t=>{const m={};Object.values(ED).forEach(e=>{if(e.type===t&&e.saved&&e.saved===e.value)m[e.ftp||(e.sub+'|'+e.disc)]=e.value});return m};
+function applyRev(){if(MOD!=='CPP'||!DATA.precom)return;const RL=!!DATA.meta.rolled,ws=dN(DATA.meta.ws),cut=dN(RL?DATA.meta.rolled.today:DATA.meta.cutoff);const sv=t=>{const m={};Object.values(ED).forEach(e=>{if(e.type===t&&e.saved)m[e.ftp||(e.sub+'|'+e.disc)]=e.saved});return m};
  const PS=sv('precom_start'),PF=sv('precom_completion'),FS=sv('ftp_start'),FF=sv('ftp_completion');
  let dWk=0,dNx=0;
  DATA.precom.forEach(r=>{if(!r._o)r._o={rvs:r.rvs,rvc:r.rvc,wk:r.wk,nxt:r.nxt,var:r.var};const o=r._o,k=r.sub+'|'+r.disc;r.rvs=PS[k]||o.rvs;r.rvc=PF[k]||o.rvc;
