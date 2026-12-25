@@ -898,6 +898,8 @@ let LKT=0;new MutationObserver(()=>{if(!LKT)LKT=requestAnimationFrame(()=>{LKT=0
 const REVT={ftp_start:1,ftp_completion:1,precom_start:1,precom_completion:1};
 /* ---------------- Save edits = embed (user 25-Dec-26): after Yes, every edit is written into its section (row data of the page) and kept in this browser;
    the dashboard then works with the edited values (CC-DAC band / remark / KPI, Pre-Com concerns, FTP constraints). A later change stays pending until the next Save edits ---------------- */
+/* a shared revision (dates given for everybody, meta.rev_at) replaces an older edit of the same date kept in this browser */
+if(DATA&&DATA.meta&&DATA.meta.rev_at)Object.entries(DATA.meta.rev_at).forEach(([id,at])=>{if(ED[id]&&String(ED[id].at)<at){delete ED[id];try{localStorage.setItem(KEY,JSON.stringify(ED))}catch(e){}}});
 const edDone=e=>!!e&&e.saved!=null&&JSON.stringify(e.saved)===JSON.stringify(e.value);
 let LASTIT=null;
 const EMB={cc_plan:['cc','plan'],cc_actual:['cc','act'],cc_pqc:['cc','pqc'],cc_pic:['cc','pic'],cc_remark:['cc','remark_man'],
@@ -935,7 +937,7 @@ function applyRev(){if(MOD!=='CPP'||!DATA.precom)return;const RL=!!DATA.meta.rol
  /* FTP */
  let sw=0,sp=0,any=false;(DATA.ftp||[]).forEach(f=>{if(!f._o)f._o={rvs:f.rvs,rvc:f.rvc,wk:f.wk,nxt:f.nxt,var:f.var,n2p:f.n2p,tfin:f.tfin,state:f.state};const o=f._o;
   f.rvs=FS[f.no]||o.rvs;f.rvc=FF[f.no]||o.rvc;
-  if(!RL&&!(f.no in FS)&&!(f.no in FF))Object.assign(f,{wk:o.wk,nxt:o.nxt,var:o.var,n2p:o.n2p,tfin:o.tfin,state:o.state});
+  if(!RL&&!f.rev&&!(f.no in FS)&&!(f.no in FF))Object.assign(f,{wk:o.wk,nxt:o.nxt,var:o.var,n2p:o.n2p,tfin:o.tfin,state:o.state});
   else{any=true;const U=dN(f.rvc||f.n2c),T0=dN(f.rvs||f.n2s),T=U==null?null:Math.min(T0==null?U:T0,U),p0=+f.p0||0,p=+f.p||0,r4=x=>Math.round(x*1e4)/1e4;
    f.wk=U==null?'':p0>=1?0:U<ws?1-p0:T>ws+6?0:r4((1-p0)*(Math.min(U,ws+6)-Math.max(T,ws)+1)/(U-Math.max(T,ws)+1));
    f.nxt=U==null?'':p>=1?0:U<=ws+13?1-p:T>ws+13?0:r4((1-p)*(ws+13-Math.max(T,ws+7)+1)/(U-Math.max(T,ws+7)+1));
