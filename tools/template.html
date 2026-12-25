@@ -572,7 +572,7 @@ function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;
   if(DATA.kpi){const ws=DATA.meta.ws,we=DATA.meta.we;DATA.kpi.cc_a=DATA.cc.filter(ccWk).length}}
 let PMSCC=null;const ccWk=r=>{const ws=DATA.meta.ws,we=DATA.meta.we,a=String(r.act||'').slice(0,10);return a&&a>=ws&&a<=we&&/^(Completed|Signed)/.test(r.band)};
 
-function applyLive(L){
+function applyLive(L){blUnsplit();
  const kk=(s,d)=>s+'|'+d,grp=(a,f)=>{const m={};a.forEach(x=>{(m[f(x)]=m[f(x)]||[]).push(x)});return m};
  const IT=L.itr.map(a=>({sub:a[0],sd:a[1],tag:a[2],td:a[3],disc:a[4],type:String(a[5]||''),c:d10(a[6]),p:d10(a[7]),sc:a[8]||''}));
  const PL=L.pl.map(a=>({sub:a[0],no:a[1],tag:a[2],cat:String(a[3]||'').toUpperCase(),desc:a[4]||'',by:a[5]||'',disc:a[6],phase:a[7]||'',due:d10(a[8])})).map(x=>Object.assign(x,{pcat:pcatJ(x.phase)}));
@@ -769,11 +769,11 @@ function tileHTML(t){const o=opts(t.Options),ds=t.Dataset;const st=s=>`style="${
  case'pies':{const BL=ds==='precom_pie';const all=BL?rowsOf(ds).concat(backlogRows()):rowsOf(ds);const ch=chipsHTML(t,all);const r=chipFilter(t,all);const lf=t['Label field'],vf=t['Series / Value']||'v';
   const order=String(o.order||'').split(',').map(x=>x.trim()).filter(Boolean);const cols=String(o.colors||'').split(',').map(x=>COL(x.trim()));
   const sp=o.split;const groups=sp?(String(o.split_order||'').split(',').map(x=>x.trim()).filter(Boolean)):[''];if(BL&&!groups.includes('Backlog'))groups.push('Backlog');const subs=Object.fromEntries(String(o.subtitles||'').split('|').map(x=>{const i=x.indexOf(':');return [x.slice(0,i).trim(),x.slice(i+1).trim()]}));
-  if(BL)subs.Backlog=subs.Backlog||'all ITR-B still open in delayed PC-DACs (planned / revised finish reached)';
+  if(BL)subs.Backlog=subs.Backlog||'all ITR-B still open in delayed PC-DACs (planned / revised finish overdue)';
   const pies=groups.map(g=>{const rr=sp?r.filter(x=>x[sp]===g):r;const cats=order.length?order:[...new Set(rr.map(x=>x[lf]))];
    const parts=cats.map((c,i)=>({n:c,c:cols[i]||COL('teal'),v:rr.filter(x=>x[lf]===c).reduce((a,x)=>a+(+x[vf]||0),0)}));const tot=parts.reduce((a,p)=>a+p.v,0);
    const sm=pfx=>parts.filter(p=>p.n.startsWith(pfx)).reduce((a,p)=>a+p.v,0);const dn=parts.filter(p=>p.n.startsWith('Done')).reduce((a,p)=>a+p.v,0)>0?parts.filter(p=>p.n.startsWith('Done')):[];
-   const auto=g==='Backlog'?`Backlog <b>${fmt(tot)}</b> ITR-B in <b>${fmt(new Set(rr.map(x=>x.sub+'|'+x.disc)).size)}</b> PC-DACs`:o.sum_line?(dn.length?`Completed <b>${fmt(sm('Done'))}</b> = ${dn.map(p=>`${esc(p.n.replace(/^Done – /,''))} ${fmt(p.v)}`).join(' + ')} · still open <b>${fmt(sm('Open'))}</b>`:`Planned <b>${fmt(tot)}</b>`):'';
+   const auto=g==='Backlog'?`Backlog <b>${fmt(tot)}</b> ITR-B in <b>${fmt(new Set(rr.map(x=>x.sub+'|'+x.disc)).size)}</b> PC-DACs · done this week <b>${fmt(chipFilter(t,DATA.itrb_kpi||[]).reduce((a,x)=>a+(x.bla||0),0))}</b>`:o.sum_line?(dn.length?`Completed <b>${fmt(sm('Done'))}</b> = ${dn.map(p=>`${esc(p.n.replace(/^Done – /,''))} ${fmt(p.v)}`).join(' + ')} · still open <b>${fmt(sm('Open'))}</b>`:`Planned <b>${fmt(tot)}</b>`):'';
    if(o.drill_page){PIED[t.Id+'|'+g]={rows:rr,lf,page:o.drill_page,title:t.Title,g,chips:Object.entries(chipSel(t)).filter(([f,S])=>S.size).map(([f,S])=>[...S].join('/')).join(' · ')}}
    return `<div class="pie"><h4>${esc(g)}</h4><div class="ps">${esc(subs[g]||'')}${auto?`<br><span style="color:#1f2a37">${auto}</span>`:''}</div><div style="text-align:center">${pieCall(parts,tot,BL?430:470,270,o.drill_page?t.Id+'|'+g:null)}</div></div>`}).join('');
   return ch+`<div class="pies${BL?' p3':''}">${pies}</div>`}
@@ -782,10 +782,31 @@ function tileHTML(t){const o=opts(t.Options),ds=t.Dataset;const st=s=>`style="${
  case'rundown':return rundownSVG(DATA.rundown,o.height);
  case'table':return tableHTML(t.Id,rowsOf(ds),o);
  default:return '<div class="small">Unknown tile type '+esc(t.Type)+'</div>'}}
-/* ---------------- ITR-B backlog (user 25-Dec-26): every ITR-B still open in a package (subsystem + discipline = one PC-DAC) whose revised finish, else planned finish, is reached at the data date ---------------- */
+/* ---------------- ITR-B backlog (user 25-Dec-26): every ITR-B still open in a package (subsystem + discipline = one PC-DAC) whose revised finish, else planned finish, is before the data date (= status Delay) ---------------- */
+/* KPI target = "In progress" ITR-B only (user 25-Dec-26): what is overdue leaves the weekly target / next-week plan and counts as backlog.
+   Finish before this week: whole package = backlog (its completions this week = "backlog done"). Finish earlier this week: done part stays in target and done, the rest = backlog.
+   Next week = packages whose finish is next week or later. blSplit runs after applyRev, blUnsplit puts the unsplit values back first. */
+function blUnsplit(){if(!DATA)return;const u=x=>{if(x&&x._bs){Object.assign(x,x._bs);delete x._bs}};(DATA.precom||[]).forEach(u);(DATA.itrb_kpi||[]).forEach(u);(DATA.by_disc||[]).forEach(u);u(DATA.kpi)}
+function blSplit(){if(!DATA||!Array.isArray(DATA.precom)||!Array.isArray(DATA.itrb_kpi)||!DATA.pc_itrb)return;
+ const ws=DATA.meta.ws,cut=DATA.meta.rolled?DATA.meta.rolled.today:DATA.meta.cutoff,nm=new Date(Date.parse(ws+'T00:00:00Z')+7*864e5).toISOString().slice(0,10),L=MOD==='LQP',FN={},OP={};
+ (DATA.skyline||[]).forEach(t=>FN[t.sub+'|'+t.disc]=t.date||'');DATA.precom.forEach(r=>FN[r.sub+'|'+r.disc]=r.rvc||r.n2c||'');
+ DATA.pc_itrb.forEach(x=>{const k=x.sub+'|'+x.disc+(L?'':'|'+x.subc);OP[k]=(OP[k]||0)+1});
+ if(!L){const h=new Set(DATA.itrb_kpi.filter(x=>x.subc==='PTSCMC').map(x=>x.sub+'|'+x.disc));DATA.precom.forEach(r=>{if((+r.wk>0||+r.nxt>0)&&!h.has(r.sub+'|'+r.disc))DATA.itrb_kpi.push({sub:r.sub,disc:r.disc,subc:'PTSCMC',wk:+r.wk||0,act:+r.act||0,short:+r.short||0,nxt:+r.nxt||0,ccs:({Completed:'Full CC-DAC',Partial:'Partial CC-DAC'})[r.cc]||''})})}
+ const f=(x,op)=>{const fin=String(FN[x.sub+'|'+x.disc]||'').slice(0,10);x._bs={wk:x.wk,act:x.act,nxt:x.nxt,short:x.short};x.bla=0;if(!fin)return;
+  if(fin<ws){x.wk=0;x.nxt=0;x.bla=+x.act||0}else if(fin<cut&&op>0){x.wk=Math.min(+x.wk||0,+x.act||0);x.nxt=0}else if(fin<nm)x.nxt=0};
+ DATA.precom.forEach(r=>{f(r,r.rem);r.short=Math.max(0,(+r.wk||0)-(+r.act||0)+r.bla)});
+ DATA.itrb_kpi.forEach(x=>{f(x,OP[x.sub+'|'+x.disc+(L?'':'|'+x.subc)]||0);x.act=(+x.act||0)-x.bla;x.short=Math.max(0,(+x.wk||0)-x.act)});
+ const mine=DATA.itrb_kpi.filter(x=>L||x.subc==='PTSCMC'),BK=backlogRows().filter(x=>L||x.subc==='PTSCMC'),K=DATA.kpi,S=(l,k)=>l.reduce((a,x)=>a+(+x[k]||0),0),D=(l,k)=>l.reduce((a,x)=>a+(+x._bs[k]||0)-(+x[k]||0),0);
+ K._bs={itrb_t:K.itrb_t,itrb_a:K.itrb_a,itrb_next:K.itrb_next};K.itrb_bla=S(mine,'bla');K.itrb_blo=S(BK,'v');K.itrb_t-=D(L?mine:DATA.precom,'wk');K.itrb_next-=D(L?mine:DATA.precom,'nxt');K.itrb_a-=K.itrb_bla;
+ if(L&&'itrb_pk' in K){Object.assign(K._bs,{itrb_pk:K.itrb_pk,itrb_pk_done:K.itrb_pk_done});K.itrb_pk=mine.filter(x=>x.wk>0).length;K.itrb_pk_done=mine.filter(x=>x.wk>0&&x.act>=x.wk).length}
+ (DATA.by_disc||[]).forEach(d=>{const m=mine.filter(x=>x.disc===d.disc),q=(L?mine:DATA.precom).filter(x=>x.disc===d.disc);d._bs={wk:d.wk,act:d.act,nxt:d.nxt};d.wk-=D(q,'wk');d.nxt-=D(q,'nxt');d.act-=S(m,'bla');d.bl=S(BK.filter(x=>x.disc===d.disc),'v')});
+ ccSync();
+ CONFIG.cards.forEach(c=>{if(String(c.Value).includes('{itrb_t}')&&!String(c.Sub).includes('itrb_blo'))c.Sub=(L?c.Sub:'done / target (in progress)')+' · backlog <b>{itrb_blo:num}</b> open, {itrb_bla:num} done'});
+ const C=CONFIG.columns,i=C.findIndex(c=>c.Table==='precom_sum'&&c.Field==='nxt');if(i>=0&&!C.some(c=>c.Table==='precom_sum'&&c.Field==='bl'))C.splice(i+1,0,Object.assign({},C[i],{Header:'Backlog',Field:'bl',Order:(+C[i].Order||0)+0.5}));
+ CONFIG.tiles.forEach(t=>{if(t.Id==='precom_sum'&&!/,bl\b/.test(t.Options||''))t.Options=String(t.Options||'').replace(/(total=[^;]*?nxt)/,'$1,bl')})}
 function backlogRows(){const PR={},SK={},CS={};(DATA.precom||[]).forEach(r=>PR[r.sub+'|'+r.disc]=r);(DATA.skyline||[]).forEach(t=>SK[t.sub+'|'+t.disc]=t);(DATA.itrb_kpi||[]).forEach(r=>{if(r.ccs)CS[r.sub+'|'+r.disc]=r.ccs});
  const cut=DATA.meta.rolled?DATA.meta.rolled.today:DATA.meta.cutoff,m={};
- (DATA.pc_itrb||[]).forEach(x=>{const k=x.sub+'|'+x.disc,p=PR[k],fin=String((p?(p.rvc||p.n2c):(SK[k]||{}).date)||'').slice(0,10);if(!fin||fin>cut)return;
+ (DATA.pc_itrb||[]).forEach(x=>{const k=x.sub+'|'+x.disc,p=PR[k],fin=String((p?(p.rvc||p.n2c):(SK[k]||{}).date)||'').slice(0,10);if(!fin||fin>=cut)return;
   const c=CS[k]||(p?({Completed:'Full CC-DAC',Partial:'Partial CC-DAC'})[p.cc]:'')||'',id=k+'|'+x.subc;
   (m[id]=m[id]||{sub:x.sub,disc:x.disc,subc:x.subc,pie:'Backlog',cat:c==='Full CC-DAC'?'Open – Full CC-DAC':c==='Partial CC-DAC'?'Open – Partial CC-DAC':'Open – no CC-DAC',fin,v:0}).v++});return Object.values(m)}
 /* ---------------- rundown chart (20-Dec-26): % still to do per week-ending Sunday; plan dashed, actual solid ---------------- */
@@ -833,10 +854,11 @@ document.addEventListener('mousemove',ev=>{const r=ev.target.closest&&ev.target.
  tip.style.display='block';const pr=plot.getBoundingClientRect(),sx=pr.width/1200;let lx=x*sx+14;if(lx+tip.offsetWidth>pr.width)lx=x*sx-tip.offsetWidth-14;tip.style.left=Math.max(0,lx)+'px';tip.style.top=(ev.clientY-pr.top-20)+'px'});
 /* ---------------- PC Skyline page (20-Dec-26) ---------------- */
 const SKST=[['Full','#2e7d32','#e6f4ea'],['Partial','#c77700','#fff3df'],['Ready for DAC','#1f86b8','#e3f3fa'],['Delay','#c0392b','#fdeceb'],['Not yet','#7d8894','#f3f5f7']];
-const SKC=Object.fromEntries(SKST.map(x=>[x[0],x]));const SKF={st:new Set(),disc:new Set(),q:'',empty:false};
-function skyHTML(p){const all=DATA.skyline||[];if(!all.length)return '<div class="small">No skyline data.</div>';
- const q=SKF.q.toLowerCase();const rows=all.filter(t=>(!SKF.st.size||SKF.st.has(t.st))&&(!SKF.disc.size||SKF.disc.has(t.disc))&&(!q||(t.code+' '+t.desc+' '+t.subc).toLowerCase().includes(q)));
- const cnt=st=>all.filter(t=>t.st===st&&(!SKF.disc.size||SKF.disc.has(t.disc))).length;
+const SKC=Object.fromEntries(SKST.map(x=>[x[0],x]));const SKF={st:new Set(),disc:new Set(),subc:new Set(),q:'',empty:false};
+const skSc=t=>String(t.subc||'').split(' / ').map(x=>x.trim()).filter(Boolean);
+function skyHTML(p){const all=DATA.skyline||[];if(!all.length)return '<div class="small">No skyline data.</div>';const okS=t=>!SKF.subc.size||skSc(t).some(x=>SKF.subc.has(x)),subs=[...new Set(all.flatMap(skSc))].sort();
+ const q=SKF.q.toLowerCase();const rows=all.filter(t=>(!SKF.st.size||SKF.st.has(t.st))&&(!SKF.disc.size||SKF.disc.has(t.disc))&&okS(t)&&(!q||(t.code+' '+t.desc+' '+t.subc).toLowerCase().includes(q)));
+ const cnt=st=>all.filter(t=>t.st===st&&(!SKF.disc.size||SKF.disc.has(t.disc))&&okS(t)).length;
  const discs=[...new Set(all.map(t=>t.disc))].sort();
  const ws=all.map(t=>t.week).filter(Boolean).sort();const W=[];if(ws.length){let d=new Date(ws[0]+'T00:00:00Z');const e=new Date(ws[ws.length-1]+'T00:00:00Z');while(d<=e){W.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+7)}}
  const nod=rows.filter(t=>!t.week);const cur=wkEnd(DATA.meta.live||DATA.meta.cutoff);
@@ -852,6 +874,7 @@ function skyHTML(p){const all=DATA.skyline||[];if(!all.length)return '<div class
  const tot=rows.length,sig=rows.filter(t=>t.st==='Full'||t.st==='Partial').length;
  return `<div class="skbar"><div class="chips"><span class="cl">Status:</span><span class="chip all${SKF.st.size?'':' on'}" data-skf="st" data-v="">All</span>${SKST.map(x=>chip('st',x[0],`${x[0]} ${cnt(x[0])}`,x[1])).join('')}</div>
   <div class="chips"><span class="cl">Discipline:</span><span class="chip all${SKF.disc.size?'':' on'}" data-skf="disc" data-v="">All</span>${discs.map(d=>chip('disc',d,d)).join('')}</div>
+  <div class="chips"><span class="cl">Subcontractor:</span><span class="chip all${SKF.subc.size?'':' on'}" data-skf="subc" data-v="">All</span>${subs.map(d=>chip('subc',d,`${d} ${all.filter(t=>skSc(t).includes(d)&&(!SKF.disc.size||SKF.disc.has(t.disc))&&(!SKF.st.size||SKF.st.has(t.st))).length}`)).join('')}</div>
   <div class="skr"><input id="skq" placeholder="Search subsystem, description, subcontractor" value="${esc(SKF.q)}"><label><input type="checkbox" id="ske"${SKF.empty?' checked':''}> Show empty weeks</label><span class="small">${tot} tiles · PC-DAC signed ${sig} (${tot?Math.round(sig/tot*100):0}%) · columns = week ending Sunday · highlighted = data week · P = open punch A + B</span></div></div>
   <div class="skzb"><span class="small">Zoom</span><button class="btn ghost sm" data-skz="-">−</button><span id="skzv">100%</span><button class="btn ghost sm" data-skz="+">+</button><button class="btn ghost sm" data-skz="fit">Fit to screen</button><button class="btn ghost sm" data-skz="1">100%</button><span class="small">Ctrl + mouse wheel over the skyline also zooms</span></div>
   <div class="skyz" id="skyz"><div class="skysz"><div class="sky">${cols.map(colH).join('')}${nod.length?`<div class="skc"><div class="h"><b>No date</b><span>${nod.length}</span></div>${nod.map(tile).join('')}</div>`:''}</div></div></div>`}
@@ -867,7 +890,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-skz]');i
 document.addEventListener('wheel',ev=>{const z=ev.target.closest&&ev.target.closest('#skyz');if(!z||!(ev.ctrlKey||ev.metaKey))return;ev.preventDefault();const r=z.getBoundingClientRect();skyZoom(ev.deltaY<0?1.12:1/1.12,ev.clientX-r.left,ev.clientY-r.top)},{passive:false});
 window.addEventListener('resize',()=>{if(document.getElementById('skyz')&&document.getElementById('skyz').offsetParent){skySize();skyApply()}});
 function skyRe(){const p=CONFIG.pages.find(x=>opts(x.Options).skyline);if(!p)return;const el=document.getElementById('pb-'+p.Id);if(!el)return;const z0=document.getElementById('skyz');const sl=z0?[z0.scrollLeft,z0.scrollTop]:null;el.innerHTML=skyHTML(p);skySize();skyApply();const z1=document.getElementById('skyz');if(z1&&sl){z1.scrollLeft=sl[0];z1.scrollTop=sl[1]}}
-document.addEventListener('click',ev=>{const c=ev.target.closest('[data-skf]');if(c){const f=c.dataset.skf,v=c.dataset.v;if(!v)SKF[f].clear();else SKF[f].has(v)?SKF[f].delete(v):SKF[f].add(v);skyRe();return}
+document.addEventListener('click',ev=>{const c=ev.target.closest('[data-skf]');if(c){const f=c.dataset.skf,v=c.dataset.v;if(!v)SKF[f].clear();else SKF[f].has(v)?SKF[f].delete(v):SKF[f].add(v);SKZ=null;skyRe();return}
  const t=ev.target.closest('[data-sky]');if(t){const[sub,disc]=t.dataset.sky.split('|');const r=(DATA.skyline||[]).find(x=>x.sub===sub&&x.disc===disc);if(r)skyPop(r)}});
 document.addEventListener('change',ev=>{if(ev.target.id==='ske'){SKF.empty=ev.target.checked;skyRe()}});
 document.addEventListener('input',ev=>{if(ev.target.id==='skq'){SKF.q=ev.target.value;clearTimeout(skyRe.t);skyRe.t=setTimeout(()=>{skyRe();const i=document.getElementById('skq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},250)}});
@@ -915,7 +938,7 @@ function buildSide(){$('#side').innerHTML=`<div class="logo"><img src="${LOGO}" 
 buildSide();
 function go(v){CUR=v;$$('#side a').forEach(a=>a.classList.toggle('on',a.dataset.go===v));$('#v-dash').style.display=v==='dash'?'grid':'none';$$('.sec').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));window.scrollTo(0,0);if(CONFIG.pages.some(p=>p.Id===v&&opts(p.Options).skyline)){SKZ=null;requestAnimationFrame(skyFit)}}
 $$('#side a').forEach(a=>a.onclick=()=>go(a.dataset.go));
-function renderAll(){try{applyEd()}catch(e){console.error(e)}try{applyRev()}catch(e){console.error(e)}renderDash();renderPages();renderEdits();requestAnimationFrame(()=>{const z=document.getElementById('skyz');if(z&&z.offsetParent){skySize();skyApply()}})}
+function renderAll(){blUnsplit();try{applyEd()}catch(e){console.error(e)}try{applyRev()}catch(e){console.error(e)}try{blSplit()}catch(e){console.error(e)}renderDash();renderPages();renderEdits();requestAnimationFrame(()=>{const z=document.getElementById('skyz');if(z&&z.offsetParent){skySize();skyApply()}})}
 $('#brandT').textContent='☰ '+TH.brand;$('#brandT').title='Hide / show the menu';$('#brandT').insertAdjacentHTML('beforebegin',`<img class="blogo" src="${LOGO}" alt="PTSC M&amp;C">`);try{if(localStorage.getItem('bb1dash-noside')==='1')document.body.classList.add('noside')}catch(e){}const DPR0=window.devicePixelRatio||1;let DPRc=DPR0;function fitW(){const side=document.body.classList.contains('noside')?0:230;const base=window.innerWidth*(window.devicePixelRatio||1)/DPR0;document.documentElement.style.setProperty('--mw',Math.max(1100,Math.round(base-side-17))+'px')}fitW();window.addEventListener('resize',()=>{const d=window.devicePixelRatio||1;if(Math.abs(d-DPRc)>0.001){DPRc=d;return}fitW()});$('#brandT').onclick=()=>{const on=document.body.classList.toggle('noside');fitW();try{localStorage.setItem('bb1dash-noside',on?'1':'0')}catch(e){};if(CUR!=='dash')try{rePage(CUR)}catch(e){}};$('#titleT').textContent=TH.title;$('#ptitle').textContent=TH.page_title;$('#info').title=TH.info;document.title=TH.title+' – '+TH.page_title;
 function buildDesc(){$('#desc').innerHTML=`<span id="cut0">Cut-off <b>${esc(DATA.meta.cutoff_label||dshow(DATA.meta.cutoff))}</b></span><span class="sep">|</span><span>Reporting week <b>${esc(DATA.meta.week)}</b></span><span class="sep">|</span><span>Report built <b>${esc(DATA.meta.generated)}</b></span><span class="sep">|</span><span>Source: ${esc(DATA.meta.source)}</span><span id="liveTag"></span>`;$('#who').textContent=DATA.meta.week}
 buildDesc();
@@ -1046,7 +1069,7 @@ function setModule(m){if(m===MOD||!LQPDATA)return;if(!MODS.CPP)MODS.CPP={data:Ob
  if(MOD==='CPP')MODS.CPP.data=Object.assign({},DATA);
  const T=MODS[m];Object.keys(DATA).forEach(k=>delete DATA[k]);Object.assign(DATA,T.data);Object.keys(CONFIG).forEach(k=>delete CONFIG[k]);Object.assign(CONFIG,JSON.parse(JSON.stringify(T.config)));
  MOD=m;document.body.classList.toggle('lqp',m==='LQP');$('#titleT').textContent=m==='LQP'?LQPDATA.cfg.title:MODS.CPP.theme.title;$('#modSel').value=m;
- Object.keys(CH).forEach(k=>delete CH[k]);if(m==='LQP'&&UNLOCKED){UNLOCKED=false}
+ Object.keys(CH).forEach(k=>delete CH[k]);['st','disc','subc'].forEach(k=>SKF[k].clear());if(m==='LQP'&&UNLOCKED){UNLOCKED=false}
  buildSide();buildDesc();renderAll();try{liveInfo()}catch(e){}lockUI();go('dash');try{localStorage.setItem('bb1dash-mod',m)}catch(e){}
  toast(m==='LQP'?'LQP (LQ TOPSIDE) – PMS data of '+LQPDATA.data.meta.cutoff_label+'. Read-only; parts not built yet show "Under development".':'CPP dashboard')}
 if(LQPDATA){$('#modSel').style.display='';$('#modSel').onchange=e=>setModule(e.target.value)}
