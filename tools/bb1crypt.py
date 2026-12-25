@@ -163,6 +163,14 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
             html = html[:i] + json.dumps(D, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + html[k:]
         except Exception as e:
             print('::warning::priority list not added:', type(e).__name__)
+    se = os.path.join(b_, 'edits.sealed')   # saved dashboard edits for every viewer (tools/mergeedits.py)
+    if os.path.exists(se) and '/*__SHEDIT__*/null' in html:
+        try:
+            g = json.loads(unseal(se)); assert isinstance(g['edits'], list)
+            html = html.replace('/*__SHEDIT__*/null', json.dumps(g, ensure_ascii=False).replace('</', '<\\/'), 1)
+            print('shared edits:', len(g['edits']), 'newest', g['at'])
+        except Exception as e:
+            print('::warning::shared edits not added:', type(e).__name__)
     lt = os.path.join(b_, 'leaktest.sealed')   # Leak Test page: Google Sheet progress / issues (tools/leaktest.py)
     if os.path.exists(lt) and '/*__LTGS__*/null' in html:
         try:

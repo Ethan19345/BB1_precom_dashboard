@@ -172,6 +172,7 @@ const DATA=/*__DATA__*/null;
 const LQPDATA=/*__LQP__*/null;
 const GSCC=/*__GSCC__*/null;
 const LTGS=/*__LTGS__*/null;
+const SHEDIT=/*__SHEDIT__*/null;
 const EDITKEY=/*__EDITKEY__*/null;
 const CONFIG=/*__CONFIG__*/null||DEFAULT_CONFIG();
 /* ================= built-in default (same as Dashboard Config.xlsx when it was created) ================= */
@@ -431,7 +432,7 @@ document.addEventListener('click',ev=>{const td=ev.target.closest&&ev.target.clo
 
 /* ---------------- editable Highlights (Pages Options editable=1): edit cells, add / delete rows, add / rename / delete columns ---------------- */
 const HLID='hl|table';const clone=o=>JSON.parse(JSON.stringify(o));
-function hlState(){if(ED[HLID])return ED[HLID].value;return {cols:clone(DATA.hl_cols||[]),hidden:clone(DATA.hl_hidden||[]),rows:clone(DATA.highlights||[]),deleted:[]}}
+function hlState(){if(ED[HLID])return ED[HLID].value;if(SHE[HLID])return clone(SHE[HLID].value);return {cols:clone(DATA.hl_cols||[]),hidden:clone(DATA.hl_hidden||[]),rows:clone(DATA.highlights||[]),deleted:[]}}
 function hlSet(st){ED[HLID]={id:HLID,type:'hl_table',value:st,at:new Date().toISOString()};saveLocal();rePage(HLPG)}
 let HLPG='hl',HLARM='';
 function hlCoreCols(p){return CONFIG.columns.filter(c=>c.Table===p.Id)}
@@ -937,6 +938,12 @@ const REVT={ftp_start:1,ftp_completion:1,precom_start:1,precom_completion:1};
    the dashboard then works with the edited values (CC-DAC band / remark / KPI, Pre-Com concerns, FTP constraints). A later change stays pending until the next Save edits ---------------- */
 /* a shared revision (dates given for everybody, meta.rev_at) replaces an older edit of the same date kept in this browser */
 if(DATA&&DATA.meta&&DATA.meta.rev_at)Object.entries(DATA.meta.rev_at).forEach(([id,at])=>{if(ED[id]&&String(ED[id].at)<at){delete ED[id];try{localStorage.setItem(KEY,JSON.stringify(ED))}catch(e){}}});
+/* shared edits (user 25-Dec-26): saved edits published with the dashboard, so every browser shows them; an edit typed later in this browser wins.
+   Once the weekly report cut-off reaches the edit day the report holds them (dashin.py): dates are then taken from the report, and of a comment only lines missing in the report are added, so no comment can disappear */
+const SHTXT={precom_concern:1,precom_remark:1,cc_remark:1,ftp_cons:1,ftp_constraint:1};
+const SHE={};if(SHEDIT&&Array.isArray(SHEDIT.edits)&&DATA&&DATA.meta)SHEDIT.edits.forEach(e=>{const d=new Date(new Date(e.at).getTime()+7*3600e3).toISOString().slice(0,10),late=String(DATA.meta.cutoff)>=d;if(late&&!SHTXT[e.type])return;SHE[e.id]=Object.assign({},e,{saved:e.value,saved_by:e.by,shared:1,late})});
+const addLines=(old,val)=>{const o=String(old||'').trim(),L=String(val||'').split('\n').filter(x=>x.trim()&&!o.includes(x.trim()));return [o,...L].filter(Boolean).join('\n')};
+const effEd=()=>{const m=Object.assign({},SHE);Object.values(ED).forEach(e=>{const s=m[e.id];if(e.saved==null&&s&&String(s.at)>=String(e.at))return;if(e.saved==null||!s||String(e.at)>=String(s.at))if(e.saved!=null)m[e.id]=e});return Object.values(m)};
 const edDone=e=>!!e&&e.saved!=null&&JSON.stringify(e.saved)===JSON.stringify(e.value);
 let LASTIT=null;
 const EMB={cc_plan:['cc','plan'],cc_actual:['cc','act'],cc_pqc:['cc','pqc'],cc_pic:['cc','pic'],cc_remark:['cc','remark_man'],
@@ -945,17 +952,17 @@ function applyEd(){if(!DATA||MOD!=='CPP')return;/* CPP only: LQP CC-DAC comes fr
  Object.values(EMB).forEach(([ds,f])=>{(DATA[ds]||[]).forEach(r=>{if(r._eo&&f in r._eo){r[f]=r._eo[f];delete r._eo[f]}})});
  (DATA.skyline||[]).forEach(t=>{if(t._eo&&'conc' in t._eo){t.conc=t._eo.conc;delete t._eo.conc}});
  const ccAct=[];
- Object.values(ED).filter(e=>e.saved!=null&&EMB[e.type]).sort((a,b)=>String(a.at).localeCompare(String(b.at))).forEach(e=>{const[ds,f,add]=EMB[e.type];
+ effEd().filter(e=>e.saved!=null&&EMB[e.type]).sort((a,b)=>String(a.at).localeCompare(String(b.at))).forEach(e=>{const[ds,f,add]=EMB[e.type];
   const hit=r=>e.ftp!=null?String(r.no)===String(e.ftp):(r.sub===e.sub&&r.disc===e.disc);
-  const val=e.type==='cc_remark'?manLines(e.saved):e.saved;
-  const put=r=>{r._eo=r._eo||{};if(!(f in r._eo))r._eo[f]=r[f];const line=`- ${dshow(String(e.at).slice(0,10)).replace(/-\d\d$/,'')} (${e.saved_by||e.by||''}): ${val}`;
+  const val0=e.type==='cc_remark'?manLines(e.saved):e.saved;
+  const put=r=>{if(e.late&&String(r[f]||'').includes(String(val0).trim()))return;const val=e.late&&!add?addLines(r[f],val0):val0;r._eo=r._eo||{};if(!(f in r._eo))r._eo[f]=r[f];const line=`- ${dshow(String(e.at).slice(0,10)).replace(/-\d\d$/,'')} (${e.saved_by||e.by||''}): ${val}`;
    r[f]=add?[String(r[f]||'').trim(),line].filter(Boolean).join('\n'):val};
-  (DATA[ds]||[]).filter(hit).forEach(r=>{put(r);if(e.type==='cc_actual')ccAct.push([r,val])});touched.add(ds);
+  (DATA[ds]||[]).filter(hit).forEach(r=>{put(r);if(e.type==='cc_actual')ccAct.push([r,val0])});touched.add(ds);
   if(ds==='precom')(DATA.skyline||[]).filter(hit).forEach(t=>{t._eo=t._eo||{};if(!('conc' in t._eo))t._eo.conc=t.conc;t.conc=(DATA.precom.find(hit)||{}).conc||t.conc})});
  if(Array.isArray(DATA.cc)){ccRemarks(LASTIT);
   if(ccAct.length){ccAct.forEach(([r,v])=>{r.act=v});if(DATA.kpi)DATA.kpi.cc_a=DATA.cc.filter(ccWk).length}}}
 const dN=s=>s?Math.round(Date.parse(String(s).slice(0,10)+'T00:00:00Z')/864e5):null;
-function applyRev(){if(MOD!=='CPP'||!DATA.precom)return;const RL=!!DATA.meta.rolled,ws=dN(DATA.meta.ws),cut=dN(RL?DATA.meta.rolled.today:DATA.meta.cutoff);const sv=t=>{const m={};Object.values(ED).forEach(e=>{if(e.type===t&&e.saved)m[e.ftp||(e.sub+'|'+e.disc)]=e.saved});return m};
+function applyRev(){if(MOD!=='CPP'||!DATA.precom)return;const RL=!!DATA.meta.rolled,ws=dN(DATA.meta.ws),cut=dN(RL?DATA.meta.rolled.today:DATA.meta.cutoff);const sv=t=>{const m={};effEd().forEach(e=>{if(e.type===t&&e.saved)m[e.ftp||(e.sub+'|'+e.disc)]=e.saved});return m};
  const PS=sv('precom_start'),PF=sv('precom_completion'),FS=sv('ftp_start'),FF=sv('ftp_completion');
  let dWk=0,dNx=0;
  DATA.precom.forEach(r=>{if(!r._o)r._o={rvs:r.rvs,rvc:r.rvc,wk:r.wk,nxt:r.nxt,var:r.var};const o=r._o,k=r.sub+'|'+r.disc;r.rvs=PS[k]||o.rvs;r.rvc=PF[k]||o.rvc;
