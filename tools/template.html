@@ -904,7 +904,7 @@ const edDone=e=>!!e&&e.saved!=null&&JSON.stringify(e.saved)===JSON.stringify(e.v
 let LASTIT=null;
 const EMB={cc_plan:['cc','plan'],cc_actual:['cc','act'],cc_pqc:['cc','pqc'],cc_pic:['cc','pic'],cc_remark:['cc','remark_man'],
  precom_concern:['precom','conc'],precom_remark:['precom','conc','add'],ftp_cons:['ftp','cons'],ftp_constraint:['ftp','cons','add']};
-function applyEd(){if(!DATA)return;const touched=new Set();
+function applyEd(){if(!DATA||MOD!=='CPP')return;/* CPP only: LQP CC-DAC comes from PMS, not from the CPP Google Sheet (25-Dec-26) */const touched=new Set();
  Object.values(EMB).forEach(([ds,f])=>{(DATA[ds]||[]).forEach(r=>{if(r._eo&&f in r._eo){r[f]=r._eo[f];delete r._eo[f]}})});
  (DATA.skyline||[]).forEach(t=>{if(t._eo&&'conc' in t._eo){t.conc=t._eo.conc;delete t._eo.conc}});
  const ccAct=[];
