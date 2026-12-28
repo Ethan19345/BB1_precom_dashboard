@@ -225,6 +225,9 @@ const SHEDIT=/*__SHEDIT__*/null;
 const FHIST=/*__FHIST__*/null;/* CPP FTP progress per day: fills the actual FTP line between the report cut-off and the PMS week */
 const EDITKEY=/*__EDITKEY__*/null;
 const CONFIG=/*__CONFIG__*/null||DEFAULT_CONFIG();
+/* Subcontractor column (user 28-Dec-26) on Pre-Com Monitor, CC-DAC Plan and FTP Monitor, CPP and LQP; added here so it needs no new Config file */
+function addSubc(C){[['precom','disc'],['cc','disc'],['ftp','desc']].forEach(([T,after])=>{const L=C.columns||[];if(L.some(c=>c.Table===T&&c.Field==='subc'))return;const i=L.findIndex(c=>c.Table===T&&c.Field===after);if(i>=0)L.splice(i+1,0,{Table:T,Order:L[i].Order,Header:'Subcontractor',Field:'subc',Format:'text',Edit:null,Width:null})});return C}
+addSubc(CONFIG);
 /* ================= built-in default (same as Dashboard Config.xlsx when it was created) ================= */
 function DEFAULT_CONFIG(){return {theme:{},tiles:[],cards:[],pages:[],columns:[]}}
 /* company logo (PTSC M&C, file supplied by the user 24-Dec-26): white panel on top of the menu, small in the top bar when the menu is hidden */
@@ -264,7 +267,11 @@ function spark(vals,w=110,h=30,c){c=c||COL('teal');vals=(vals||[]).map(x=>+x||0)
 function ico(a,t){if(t==null||t===''||!+t)return'';const r=(+a||0)/+t;return r>=+TH.status_green?'<span class="ico g">↑</span>':r>=+TH.status_amber?'<span class="ico y">●</span>':'<span class="ico r">↓</span>'}
 
 /* ---------------- filters ---------------- */
-function rowsOf(ds,filter){let r=DATA[ds];if(!Array.isArray(r))return[];r=r.slice();
+/* an FTP has no subcontractor of its own: the ones of the ITR-B in its subsystems, most packages first; without ITR-B the ones of its CC-DAC */
+function ftpSubc(){const S={},C={},put=(M,k,v)=>{if(v)M[k]=String(v).split(' / ').map(x=>x.trim()).filter(Boolean)};(DATA.skyline||[]).forEach(t=>put(S,t.sub+'|'+t.disc,t.subc));(DATA.cc||[]).forEach(r=>{put(C,r.sub+'|'+r.disc,r.subc);if(MOD==='CPP')put(C,'CPPT-'+String(r.sub).replace('.','-')+'|'+r.disc,r.subc)});
+ const B={},A={};(DATA.ftp_detail||[]).forEach(d=>{const k=d.sub+'|'+d.disc,n=(M,L)=>(L||[]).forEach(x=>{const m=M[d.ftp]=M[d.ftp]||{};m[x]=(m[x]||0)+1});n(B,S[k]);n(A,C[k])});
+ (DATA.ftp||[]).forEach(f=>{const m=B[f.no]||A[f.no]||{};f.subc=Object.keys(m).sort((a,b)=>m[b]-m[a]||a.localeCompare(b)).join(' / ')})}
+function rowsOf(ds,filter){if(ds==='ftp')ftpSubc();let r=DATA[ds];if(!Array.isArray(r))return[];r=r.slice();
  if(filter){try{const fn=new Function('r','with(r){return ('+filter+')}');r=r.filter(x=>{try{return fn(x)}catch(e){return false}})}catch(e){console.warn('bad filter',filter)}}return r}
 const seriesOf=s=>String(s||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const[f,n,c]=x.split(':');return{f:f.trim(),n:(n||f).trim(),c:COL(c)}});
 
@@ -410,7 +417,7 @@ function pageRows(p){const S=tsOf(p.Id);const{all}=pageCols(p);let r=rowsOf(p.Da
  if(S.s){const c=all.find(x=>x.Header===S.s.h);if(c){const k=x=>{const v=c.Field?x[c.Field]:'';return v==null?'':v};r.sort((a,b)=>{const x=k(a),y=k(b);const n=fsort(x,y,String(x),String(y));const _u=(undefined,{numeric:true});return S.s.d*n})}}
  return r}
 /* layout 28-Dec-26: wider text columns = shorter rows; 'Listed' shows the short word, full text in the tooltip (filter / sort still use the full value) */
-const LAYW={Description:190,PIC:84,Constraints:440,Remark:320,Listed:104};
+const LAYW={Description:190,PIC:84,Constraints:440,Remark:320,Listed:104,Subcontractor:116};
 /* resized tables: saved widths are the minimum; when the page is wider (zoom out) the main text column takes the spare width, so the table always fills the page */
 const flexCol=vis=>{for(const h of['Concerns','Constraints','Issues','Remark','Status (latest email)','Description']){const i=vis.findIndex(c=>c.Header===h);if(i>=0)return i}return vis.length-1};
 const layW=c=>Math.max(+c.Width||0,LAYW[c.Header]||0);
@@ -1149,13 +1156,13 @@ document.addEventListener('click',ev=>{if(ev.target.closest('#kpiXls'))exportKpi
 const PLH={cc:'Revised CC-DAC date',ps:'Revised start',pf:'Revised finish',fs:'Revised start',fc:'Revised completion'};
 const PLAN=[{id:'cc',ds:'cc',name:'CC-DAC',re:/^cc/i,key:['Subsystem','Discipline'],rk:r=>r.sub+'|'+r.disc,lab:r=>r.sub+' '+r.disc,cols:[['Subsystem','sub',11],['Description','desc',34],['Discipline','disc',13],['Subcontractor','subc',14],['PQC','pqc',13],['PTSC/McP','pic',14],['Band','band',15],['N02','n02',11],['Plan to WD','wd',11],['Actual','act',11]],ed:[['cc_plan','plan',PLH.cc]]},
  {id:'precom',ds:'precom',name:'PC-DAC',re:/^p(c|re)/i,key:['Subsystem','Discipline'],rk:r=>r.sub+'|'+r.disc,lab:r=>r.sub+' '+r.disc,cols:[['Subsystem','sub',13],['Description','desc',34],['Discipline','disc',13],['Subcontractor','subc',14],['PIC','pic',14],['CC-DAC','cc',14],['PC-DAC','pcdac',12],['Status','var',12],['ITR-B open','rem',9],['N02 start','n2s',11],['N02 finish','n2c',11]],ed:[['precom_start','rvs',PLH.ps],['precom_completion','rvc',PLH.pf]],fb:'n2c'},
- {id:'ftp',ds:'ftp',name:'FTP',re:/^ftp/i,key:['FTP'],rk:r=>String(r.no),lab:r=>r.no+' '+(r.desc||''),cols:[['FTP','no',9],['Description','desc',44],['PIC','pic',13],['Progress','p',10],['Status','var',12],['N02 start','n2s',11],['N02 completion','n2c',14]],ed:[['ftp_start','rvs',PLH.fs],['ftp_completion','rvc',PLH.fc]],fb:'n2c'}];
+ {id:'ftp',ds:'ftp',name:'FTP',re:/^ftp/i,key:['FTP'],rk:r=>String(r.no),lab:r=>r.no+' '+(r.desc||''),cols:[['FTP','no',9],['Description','desc',44],['Subcontractor','subc',18],['PIC','pic',13],['Progress','p',10],['Status','var',12],['N02 start','n2s',11],['N02 completion','n2c',14]],ed:[['ftp_start','rvs',PLH.fs],['ftp_completion','rvc',PLH.fc]],fb:'n2c'}];
 /* the date a reader sees now: a pending edit of this browser first, else the row (saved and shared edits are already in it) */
 const planNow=(t,f,r)=>{const e=ED[EDTYPES[t].key(r)];const v=e&&e.value?e.value:r[f];return v==null?'':/^\d{4}-\d\d-\d\d/.test(v)?String(v).slice(0,10):String(v)};
 async function saveXlsx(blob,fn){if(window.showSaveFilePicker){try{const fh=await showSaveFilePicker({suggestedName:fn,types:[{description:'Excel workbook',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]});const w=await fh.createWritable();await w.write(blob);await w.close();toast('Saved '+fh.name);return}catch(e){if(e&&e.name==='AbortError')return}}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;a.click();toast('Saved '+fn)}
-function exportPlan(){const ts=new Date(),p2=n=>String(n).padStart(2,'0'),st=`${ts.getFullYear()}${p2(ts.getMonth()+1)}${p2(ts.getDate())}-${p2(ts.getHours())}${p2(ts.getMinutes())}`;
- const sheets=PLAN.map(P=>{const n=P.cols.length;return {name:P.name,title:[`BB1 CPP current plan – ${P.name} (exported ${st})`],head:[...P.cols.map(c=>c[0]),...P.ed.map(e=>e[2])],hi:P.ed.map((_,i)=>n+i),dhi:P.ed.map((_,i)=>n+i),pct:P.id==='ftp'?[3]:[],
+function exportPlan(){ftpSubc();const ts=new Date(),p2=n=>String(n).padStart(2,'0'),st=`${ts.getFullYear()}${p2(ts.getMonth()+1)}${p2(ts.getDate())}-${p2(ts.getHours())}${p2(ts.getMinutes())}`;
+ const sheets=PLAN.map(P=>{const n=P.cols.length;return {name:P.name,title:[`BB1 CPP current plan – ${P.name} (exported ${st})`],head:[...P.cols.map(c=>c[0]),...P.ed.map(e=>e[2])],hi:P.ed.map((_,i)=>n+i),dhi:P.ed.map((_,i)=>n+i),pct:P.id==='ftp'?[4]:[],
   widths:[...P.cols.map(c=>c[2]),...P.ed.map(()=>16)],rows:(DATA[P.ds]||[]).slice().sort((a,b)=>P.rk(a).localeCompare(P.rk(b),undefined,{numeric:true})).map(r=>[...P.cols.map(c=>{const v=r[c[1]];return typeof v==='string'&&/^\d{4}-\d\d-\d\d/.test(v)?v.slice(0,10):v}),...P.ed.map(e=>planNow(e[0],e[1],r))])}});
  return saveXlsx(xlsxBook(sheets),`BB1 CPP current plan ${st}.xlsx`)}
 /* small .xlsx reader (no internet): files saved by Excel are compressed, ours are not */
@@ -1225,7 +1232,7 @@ function undevHTML(name){return `<div class="undev"><div class="i">🛠</div><b>
 function lqpConfig(){const C=JSON.parse(JSON.stringify(MODS.CPP.config)),P=LQPDATA.cfg;C.theme=Object.assign({},C.theme,{title:P.title});
  C.tiles=P.tiles.map((t,i)=>{const b=t.base?MODS.CPP.config.tiles.find(x=>x.Id===t.base):null;const q=Object.assign({},b||{Show:'Y'},t,{Order:i+1});if(t.optdel)q.Options=String(q.Options||'').split(';').filter(x=>!x.trim().startsWith(t.optdel+'=')).join(';');return q});
  C.cards=P.cards;C.pages=C.pages.map(p=>{const x=P.pages[p.Id]||{};const q=Object.assign({},p);if(x.undev){q.Options='undev=1';q.Note=''}if(x.readonly)q.Options='';if(x.Note)q.Note=x.Note;return q});
- const DROP=new Set(P.drop||[]);C.columns=C.columns.filter(c=>!DROP.has(c.Table+'.'+c.Field)).map(c=>{const h=P.headers[c.Table+'.'+c.Field];return h?Object.assign({},c,{Header:h}):c});return C}
+ const DROP=new Set(P.drop||[]);C.columns=C.columns.filter(c=>!DROP.has(c.Table+'.'+c.Field)).map(c=>{const h=P.headers[c.Table+'.'+c.Field];return h?Object.assign({},c,{Header:h}):c});return addSubc(C)}
 function setModule(m){if(m===MOD||!LQPDATA)return;if(!MODS.CPP)MODS.CPP={data:Object.assign({},DATA),config:Object.assign({},CONFIG),theme:Object.assign({},TH)};
  if(m==='LQP'&&!MODS.LQP)MODS.LQP={data:Object.assign({cs_types:DATA.cs_types},LQPDATA.data),config:lqpConfig()};
  if(MOD==='CPP')MODS.CPP.data=Object.assign({},DATA);
