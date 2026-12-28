@@ -125,7 +125,7 @@ def mdr_ftp(html, m):
     return html[:i] + json.dumps(D, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + html[k:]
 
 
-def lqp_data(live, base, mdr=None):
+def lqp_data(live, base, mdr=None, fh=None):
     """LQP module data (tools/lqp.py) from the sealed daily LQP PMS file + the sealed schedule / issues / MDR status zip."""
     import subprocess, tempfile
     with tempfile.TemporaryDirectory() as t:
@@ -137,9 +137,10 @@ def lqp_data(live, base, mdr=None):
             with open(f'{t}/{n}', 'wb') as f: f.write(z.read(n))
         if mdr and mdr['cut'] >= (json.load(open(t + '/mdr_status.json', encoding='utf8')).get('cut') or ''):
             with open(t + '/mdr_status.json', 'w', encoding='utf8') as f: json.dump(mdr, f)
+        with open(t + '/fh.json', 'w', encoding='utf8') as f: json.dump(fh or {}, f)
         # output captured: the run log is public, never show figures or messages with data
         r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lqp.py'), t + '/pms.json', t + '/sched.json',
-                            t + '/issues.json', t + '/out.json', f'--mdr={t}/mdr_status.json'], capture_output=True)
+                            t + '/issues.json', t + '/out.json', f'--mdr={t}/mdr_status.json', f'--fh={t}/fh.json'], capture_output=True)
         if r.returncode: raise RuntimeError('lqp.py failed')
         print('LQP data built from the PMS pull of', j['at'])
         return open(t + '/out.json', encoding='utf8').read().replace('</', '<\\/')
@@ -179,6 +180,13 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
             print('leak test sheet of', g['date'], '-', len(g['rows']), 'test packs')
         except Exception as e:
             print('::warning::leak test sheet not added:', type(e).__name__)
+    fh, ff = None, os.path.join(b_, 'ftphist.sealed')   # FTP progress per day (tools/ftphist.py) for the actual FTP line of the rundown
+    if os.path.exists(ff):
+        try:
+            fh = json.loads(unseal(ff)); html = html.replace('/*__FHIST__*/null', json.dumps({'CPP': fh.get('CPP') or {}}, separators=(',', ':')).replace('</', '<\\/'), 1)
+            print('FTP history:', len(fh.get('CPP') or {}), 'CPP days,', len(fh.get('LQP') or {}), 'LQP days')
+        except Exception as e:
+            print('::warning::FTP history not added:', type(e).__name__)
     mdr = None
     if os.path.exists(os.path.join(b_, 'mdr.sealed')):
         try:
@@ -188,7 +196,7 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
     ll, lb = os.path.join(b_, 'lqp_live.sealed'), os.path.join(b_, 'lqp_base.sealed')
     if os.path.exists(ll) and os.path.exists(lb):
         try:
-            d = lqp_data(ll, lb, mdr); i, k = _span(html, 'const LQPDATA='); html = html[:i] + d + html[k:]
+            d = lqp_data(ll, lb, mdr, fh); i, k = _span(html, 'const LQPDATA='); html = html[:i] + d + html[k:]
         except Exception as e:   # the CPP page must still go online
             print('::warning::LQP module not updated:', type(e).__name__)
     if db_path not in ('-', '') and os.path.exists(db_path) and '/*__GSCC__*/null' in html:

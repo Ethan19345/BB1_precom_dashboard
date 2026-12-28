@@ -21,7 +21,8 @@ import sys, json, re, collections, datetime as dt
 
 MDRF = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--mdr=')), None)   # Project MDR .xlsb (LQ FTP returned code / IVS status)
 MDROUT = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--mdrout=')), None)
-sys.argv = [a for a in sys.argv if not a.startswith('--mdr')]
+FHF = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--fh=')), None)   # FTP progress history (ftphist.py) for the actual FTP rundown line
+sys.argv = [a for a in sys.argv if not a.startswith(('--mdr', '--fh='))]
 pms, sched, iss = (json.load(open(p, encoding='utf8')) for p in sys.argv[1:4])
 OUT = sys.argv[4]
 S = sched['subs']
@@ -269,7 +270,12 @@ rundown = dict(weeks=[iso(x) for x in W], data_date=iso(DD), tot=dict(b=len(B), 
 if ftp:
     rundown['tot'].update(f=1000, f_n=len(ftp))
     rundown['cum']['f_plan'] = [round(sum(lin(f['n2s'], f['n2c'], x) for f in ftp) / len(ftp) * 1000, 2) for x in W]
-    rundown['cum']['f_act'] = [round(K['ftp_p'] * 1000, 2) if x == WE else None for x in W]
+    # actual: last PMS snapshot on or before each Sunday; before the first snapshot = nothing done yet (100 % still to do, same rule as CPP, user 21-Dec-26)
+    FH = sorted((json.load(open(FHF, encoding='utf8')).get('LQP') or {}).items()) if FHF else []
+    def fact(x):
+        s_ = [p for d, p in FH if d <= iso(x)]
+        return round(sum(min(1, s_[-1].get(f['no'], 0)) for f in ftp) / len(ftp) * 1000, 2) if s_ else 0.0
+    rundown['cum']['f_act'] = [round(K['ftp_p'] * 1000, 2) if x == WE else None if x > WE else fact(x) for x in W]
 
 # ---------------- highlights ----------------
 hl = []
