@@ -13,6 +13,8 @@ Rules (LQP, no weekly report yet):
     FTP Plan start / finish = the 'Commissioning for <system>' line(s) of the FTP (FTPCOMM)
   - Pre-Com weekly plan per subsystem + discipline = the CPP report rule (Pre-Com Plan K/O/Q): ITR-B not done before the week,
     spread evenly from Plan start to Plan finish; all of it when the finish has passed
+  - revised plan (user 28-Dec-26, --rev=<rev.json> from lqprev.py): the revised start / finish of the package (CC-DAC, PC-DAC) or FTP replaces the
+    schedule date in every KPI, status, band, backlog and the skyline; blank = schedule. The rundown plan lines stay on the schedule (as CPP on N02)
   - all subcontractors (VSP / POS) count; week = Mon-Sun containing the PMS data date
 usage: python lqp.py <BB1 LQP PMS live .json> <sched.json> <issues.json> <out.json> [--mdr=<Project MDR .xlsb | lqp mdr status .json>] [--mdrout=<lqp mdr status .json>]
 PMS facility = LQ TOPSIDE (group of facility codes LQ MODULE + LQ UTILITY)
@@ -22,7 +24,10 @@ import sys, json, re, collections, datetime as dt
 MDRF = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--mdr=')), None)   # Project MDR .xlsb (LQ FTP returned code / IVS status)
 MDROUT = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--mdrout=')), None)
 FHF = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--fh=')), None)   # FTP progress history (ftphist.py) for the actual FTP rundown line
-sys.argv = [a for a in sys.argv if not a.startswith(('--mdr', '--fh='))]
+REVF = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--rev=')), None)   # revised plan (lqprev.py)
+REV = json.load(open(REVF, encoding='utf8')) if REVF else {}
+rev = lambda g, k: REV.get(g, {}).get(k) or ['', '']
+sys.argv = [a for a in sys.argv if not a.startswith(('--mdr', '--fh=', '--rev='))]
 pms, sched, iss = (json.load(open(p, encoding='utf8')) for p in sys.argv[1:4])
 OUT = sys.argv[4]
 S = sched['subs']
@@ -48,8 +53,9 @@ def pcat(ph):
 IT = [dict(sub=r[0], sd=r[1] or '', tag=r[2], td=r[3] or '', disc=r[4] or '', type=r[5] or '', c=d10(r[6]), p=d10(r[7]), sc=r[8] or '') for r in pms['itr']]
 SD = {}
 for x in IT: SD.setdefault(x['sub'], x['sd'])
-for x in IT:
+for x in IT:   # p = schedule date (rundown plan line), e = date the KPIs use
     x['p'] = S.get(x['sub'], {}).get('pc_f' if x['type'].endswith('-B') else 'cc_f', '')
+    x['e'] = rev('pc', x['sub'] + '|' + x['disc'])[1] or x['p'] if x['type'].endswith('-B') else x['p']
 PL = [dict(sub=r[0], no=r[1], tag=r[2], cat=str(r[3] or '').upper(), desc=r[4] or '', by=r[5] or '', disc=r[6] or '', phase=r[7] or '', due=d10(r[8])) for r in pms['pl']]
 for x in PL: x['pcat'] = pcat(x['phase'])
 PLS = collections.defaultdict(lambda: [0, 0])
@@ -60,6 +66,7 @@ for c in CT:
     m = re.match(r'^([A-Z]+)-(CC|PC)-DAC$', c['name'])
     if m and not c['disc']: c['disc'] = CERTD.get(m.group(1), '')
     c['pl'] = S.get(c['sub'], {}).get('wd', '') if m and m.group(2) == 'CC' else S.get(c['sub'], {}).get('pc_f', '') if m else ''
+    c['rv'] = rev(m.group(2).lower(), c['sub'] + '|' + c['disc']) if m else ['', '']; c['e'] = c['rv'][1] or c['pl']
 CCD = {(c['sub'], c['disc']): c for c in CT if c['name'].endswith('CC-DAC')}
 PCD = {(c['sub'], c['disc']): c for c in CT if c['name'].endswith('PC-DAC')}
 grp = lambda L, f: (lambda g: [g[f(x)].append(x) for x in L] and g or g)(collections.defaultdict(list))
@@ -76,8 +83,8 @@ K['itrb_tot'] = len(B); K['itrb_rem'] = sum(1 for x in B if not x['c']); K['itrb
 K['itra_t'] = sum(1 for x in A if inw(x['p'], WS, WE)); K['itra_a'] = sum(1 for x in A if inw(x['c'], WS, WE))
 K['itra_tot'] = len(A); K['itra_rem'] = sum(1 for x in A if not x['c']); K['itra_pct'] = (K['itra_tot'] - K['itra_rem']) / K['itra_tot'] if A else 0
 ccs = [c for c in CT if c['name'].endswith('CC-DAC')]; pcs = [c for c in CT if c['name'].endswith('PC-DAC')]
-K['cc_t'] = sum(1 for c in ccs if inw(c['pl'], WS, WE)); K['cc_a'] = sum(1 for c in ccs if inw(c['a'], WS, WE))
-K['cc_next'] = sum(1 for c in ccs if not c['a'] and inw(c['pl'], NS, NE))
+K['cc_t'] = sum(1 for c in ccs if inw(c['e'], WS, WE)); K['cc_a'] = sum(1 for c in ccs if inw(c['a'], WS, WE))
+K['cc_next'] = sum(1 for c in ccs if not c['a'] and inw(c['e'], NS, NE))
 K['cc_keys'] = len(ccs); K['cc_signed'] = sum(1 for c in ccs if c['a'])
 K['cc_full'] = sum(1 for c in ccs if c['a'] and not any(not x['c'] for x in IA.get((c['sub'], c['disc']), [])))
 K['cc_partial'] = K['cc_signed'] - K['cc_full']
@@ -120,7 +127,8 @@ precom, itrb_kpi = [], []
 for k, b in sorted(IB.items()):
     sub, disc = k; pc = PCD.get(k)
     tot = len(b); rem = sum(1 for x in b if not x['c'])
-    ps, plan = S.get(sub, {}).get('pc_s', ''), S.get(sub, {}).get('pc_f', '')
+    n2s, n2c = S.get(sub, {}).get('pc_s', ''), S.get(sub, {}).get('pc_f', ''); rs, rf = rev('pc', sub + '|' + disc)
+    ps, plan = rs or n2s, rf or n2c
     pre = sum(1 for x in b if x['c'] and x['c'] < iso(WS)); act = sum(1 for x in b if inw(x['c'], WS, WE))
     wk, nxt = wkplan(tot, rem, pre, ps, plan)
     var = 'Completed' if rem == 0 else 'No plan date' if not plan else 'Not yet' if ps and ps > iso(WE) else 'Delay' if plan < iso(DD) else 'In progress'
@@ -131,9 +139,9 @@ for k, b in sorted(IB.items()):
     else: st = 'Not signed'
     why = ([f'{rem} ITR-B open'] if rem else (['last ITR-B completed after the PC-DAC date'] if pc and pc['a'] and last > pc['a'] else [])) + ([f'{pa} punch A open'] if pa else []) + ([f'{pb} punch B open'] if pb else [])
     subc = ' / '.join(s for s, _ in collections.Counter(x['sc'] for x in b if x['sc']).most_common())
-    listed = 'PC-DAC signed' if pc and pc['a'] else ('Active (plan / next week / delay)' if wk or nxt or act or var == 'Delay' else '')
+    listed = 'PC-DAC signed' if pc and pc['a'] else ('Active (plan / next week / delay)' if wk or nxt or act or var == 'Delay' else 'Outside plan window')
     if listed:
-        precom.append(dict(sub=sub, desc=SD.get(sub, ''), disc=disc, cc=ccstat(k), var=var, n2s=ps, n2c=plan, rvs='', rvc='', pre=pre, tot=tot, rem=rem, wk=wk, act=act, nxt=nxt, conc='', pic='', subc=subc,
+        precom.append(dict(sub=sub, desc=SD.get(sub, ''), disc=disc, cc=ccstat(k), var=var, n2s=n2s, n2c=n2c, rvs=rs, rvc=rf, pre=pre, tot=tot, rem=rem, wk=wk, act=act, nxt=nxt, conc='', pic='', subc=subc,
                            short=max(0, wk - act), listed=listed, pcdac=st, pcdac_date=pc['a'] if pc else '',
                            pcdac_note=(f"PC-DAC signed {pc['a']}" if pc and pc['a'] else 'PC-DAC not signed') + (' – ' + ', '.join(why) if why else '')))
     if True:   # every package, so every discipline shows on the tile (0 when nothing planned)
@@ -143,7 +151,7 @@ for k, b in sorted(IB.items()):
 # + ITR-B done this week that were planned this week; card, discipline tile, Precom Analysis and Precom Summary all use this one rule
 K['itrb_t'] = sum(r['wk'] for r in itrb_kpi); K['itrb_a'] = sum(r['act'] for r in itrb_kpi); K['itrb_next'] = sum(r['nxt'] for r in itrb_kpi)
 K['itrb_pk'] = sum(1 for r in itrb_kpi if r['wk']); K['itrb_pk_done'] = sum(1 for r in itrb_kpi if r['wk'] and r['act'] >= r['wk'])
-precom.sort(key=lambda r: (r['listed'] != 'Active (plan / next week / delay)', r['n2c'] or '9999', r['sub'], r['disc']))
+precom.sort(key=lambda r: (r['listed'] != 'Active (plan / next week / delay)', r['rvc'] or r['n2c'] or '9999', r['sub'], r['disc']))
 # Precom Analysis pies (same rules as CPP; plan = schedule pre-commissioning finish since LQP has no revised plan yet)
 precom_pie = []
 for r in itrb_kpi:
@@ -158,20 +166,19 @@ for d in sorted({x['disc'] for x in B}):
     by_disc.append(dict(disc=d, packages=len(ks), tot=len(x), rem=sum(1 for y in x if not y['c']), pct=sum(1 for y in x if y['c']) / len(x),
                         wk=sum(r['wk'] for r in itrb_kpi if r['disc'] == d), act=sum(1 for y in x if inw(y['c'], WS, WE)), nxt=sum(r['nxt'] for r in itrb_kpi if r['disc'] == d)))
 
-# ---------------- CC-DAC Plan rows: not signed and planned up to next Sunday, or signed this week ----------------
+# ---------------- CC-DAC Plan rows: every certificate not signed (page shows up to next Sunday first), or signed this week ----------------
 cc = []
 for k, c in sorted(CCD.items()):
     sub, disc = k
-    plan = c['pl']   # Target date = schedule CSSC walk-down
+    plan = c['e']   # revised finish, else Target date = schedule CSSC walk-down
     if c['a'] and not inw(c['a'], WS, WE): continue
-    if not c['a'] and not (plan and plan <= iso(NE)): continue
     oa = [x for x in IA.get(k, []) if not x['c']]; pa = [x for x in PK.get(k, []) if x['cat'] == 'A']
-    band = 'Signed this week' if c['a'] else 'Backlog' if plan < iso(WS) else 'This week' if plan <= iso(WE) else 'Next week'
+    band = 'Signed this week' if c['a'] else 'No plan date' if not plan else 'Backlog' if plan < iso(WS) else 'This week' if plan <= iso(WE) else 'Next week' if plan <= iso(NE) else 'Later'
     ty = collections.Counter(x['type'] for x in oa)
     fd = lambda x: dt.date.fromisoformat(x).strftime('%d-%b-%y')
     remark = ('Signed ' + fd(c['a']) + '. ' if c['a'] else '') + (('Remaining ' + ', '.join(f'{n} {t}' for t, n in sorted(ty.items())) + '. ') if oa else '') + (f'{len(pa)} Punch A to close.' if pa else '') + ('' if oa or pa or c['a'] else 'Ready for WD')
-    cc.append(dict(sub=sub, desc=SD.get(sub, ''), disc=disc, itra=len(oa), pla=len(pa), n02='', wd=plan, plan=plan,
-                   band=band, listed='Plan (backlog / this / next week)' if not c['a'] else 'Signed this week', act=c['a'], remark=remark.strip(), pqc='', pic='',
+    cc.append(dict(sub=sub, desc=SD.get(sub, ''), disc=disc, itra=len(oa), pla=len(pa), n02='', wd=c['pl'], plan=plan, rvs=c['rv'][0], rvc=c['rv'][1],
+                   band=band, listed='Signed this week' if c['a'] else 'Plan (backlog / this / next week)' if plan and plan <= iso(NE) else 'Planned after next week' if plan else 'No plan date', act=c['a'], remark=remark.strip(), pqc='', pic='',
                    subc=' / '.join(s for s, _ in collections.Counter(x['sc'] for x in IA.get(k, []) if x['sc']).most_common())))
 cc.sort(key=lambda r: (r['plan'] or '9999', r['sub'], r['disc']))
 
@@ -184,8 +191,8 @@ pun = lambda x: dict(sub=x['sub'], disc=x['disc'], pcat=x['pcat'], phase=x['phas
 sky = []
 for k, b in IB.items():
     sub, disc = k; pc = PCD.get(k)
-    dd = S.get(sub, {}).get('pc_f', '')
-    src = 'LQP schedule (pre-commissioning finish)' if dd else 'No date in the LQP schedule'
+    rf = rev('pc', sub + '|' + disc)[1]; dd = rf or S.get(sub, {}).get('pc_f', '')
+    src = 'Revised finish' if rf else 'LQP schedule (pre-commissioning finish)' if dd else 'No date in the LQP schedule'
     done = [x['c'] for x in b if x['c']]; op = len(b) - len(done); last = max(done, default='')
     ao, at_ = PLS[(sub, disc, 'A')]; bo, bt = PLS[(sub, disc, 'B')]
     sig = pc['a'] if pc else ''
@@ -234,21 +241,22 @@ for tag, rows in sorted(FR.items()):
     no = tag.split('-')[-2]; desc = re.sub(r'^LQ PLATFORM\s*-\s*(FTP FOR\s*)?', '', rows[0]['td']).strip()
     cl = [S_COMM[i] for i in FTPCOMM.get(no, []) if i in S_COMM]
     n2s = min((c['start'] for c in cl), default=''); n2c = max((c['finish'] for c in cl), default='')
-    p = max(x['p'] for x in rows); n2p = lin(n2s, n2c, DD)
-    wk = max(0.0, lin(n2s, n2c, WE) - lin(n2s, n2c, WS - dt.timedelta(days=1))); nxt = max(0.0, lin(n2s, n2c, NE) - lin(n2s, n2c, NS - dt.timedelta(days=1)))
+    rs, rf = rev('ftp', no); fs, ff = rs or n2s, rf or n2c; fs = min(fs, ff) if fs and ff else fs or ff   # dates the KPIs use
+    p = max(x['p'] for x in rows); n2p = lin(fs, ff, DD)
+    wk = max(0.0, lin(fs, ff, WE) - lin(fs, ff, WS - dt.timedelta(days=1))); nxt = max(0.0, lin(fs, ff, NE) - lin(fs, ff, NS - dt.timedelta(days=1)))
     state = 'Completed' if p >= 1 else 'Delay' if p < n2p - 1e-9 else 'Not yet started' if p <= 0 else 'Ongoing'
     keys = sorted({(x['sub'], x['disc']) for x in rows})
     ia = [x for k in keys for x in IA.get(k, [])]; ib = [x for k in keys for x in IB.get(k, [])]; pk = [x for k in keys for x in PK.get(k, [])]
     subs = sorted({k[0] for k in keys})
     status = f"{len(subs)} subsystem(s): " + ', '.join(s_[5:] for s_ in subs) + f"\nITR-A {sum(1 for x in ia if not x['c'])} open of {len(ia)} | ITR-B {sum(1 for x in ib if not x['c'])} open of {len(ib)} | Punch A {sum(1 for x in pk if x['cat'] == 'A')} / B {sum(1 for x in pk if x['cat'] == 'B')} open"
     rc, iv = MD.get(tag, ('', ''))
-    ftp.append(dict(no=no, code=tag, desc=desc, n2s=n2s, n2c=n2c, rvs=None, rvc=None, var=state, steps=1, p0=p, p=p, wk=round(wk, 4), act=0.0, nxt=round(nxt, 4), pic='', status=status, cons='',
-                    rcode=rc, ivs=iv, label=f"{no} {desc[:30]}", n2p=round(n2p, 4), tfin=n2c, state=state, pqc='Code 1' if 'Code 1' in rc else 'Not Code 1',
+    ftp.append(dict(no=no, code=tag, desc=desc, n2s=n2s, n2c=n2c, rvs=rs, rvc=rf, var=state, steps=1, p0=p, p=p, wk=round(wk, 4), act=0.0, nxt=round(nxt, 4), pic='', status=status, cons='',
+                    rcode=rc, ivs=iv, label=f"{no} {desc[:30]}", n2p=round(n2p, 4), tfin=ff, state=state, pqc='Code 1' if 'Code 1' in rc else 'Not Code 1',
                     ivsq='Comments' if iv == 'Comments' else 'No comment' if iv in ('No comment', 'Approved') else 'Under review' if iv.startswith('Under review') else 'Not sent'))
     for k in keys:
         a_, b_, l_ = IA.get(k, []), IB.get(k, []), PK.get(k, []); c_ = CCD.get(k)
         ftp_detail.append(dict(ftp=no, sub=k[0], disc=k[1], ccs={'Completed': 'Full CC-DAC', 'Partial': 'Partial CC-DAC', 'Not Completed': 'CC-DAC not signed'}.get(ccstat(k), 'No CC-DAC'),
-                               ccact=c_['a'] if c_ else '', ccplan=c_['pl'] if c_ else '', itra=f"{sum(1 for x in a_ if not x['c'])} open / {len(a_)}" if a_ else '-',
+                               ccact=c_['a'] if c_ else '', ccplan=c_['e'] if c_ else '', itra=f"{sum(1 for x in a_ if not x['c'])} open / {len(a_)}" if a_ else '-',
                                itrb=f"{sum(1 for x in b_ if not x['c'])} open / {len(b_)}" if b_ else '-', pa=sum(1 for x in l_ if x['cat'] == 'A'),
                                pl_mdr=cnt([x for x in l_ if x['pcat'] == 'MDR punch']), pl_con=cnt([x for x in l_ if x['pcat'] == 'Construction punch']),
                                pl_pre=cnt([x for x in l_ if x['pcat'] == 'Precom punch']), pl_oth=cnt([x for x in l_ if x['pcat'] == 'Other punch']), remark=''))
@@ -287,12 +295,12 @@ for sec in iss:
         hl.append(dict(section=sec['section'], issue=issue, where=where, action=action, disc='', origin='lqp', key=sec['section'] + '|' + where, orig={}, id=f"lqp{len(hl)}"))
 
 meta = dict(cutoff=iso(DD), week=f"Week {DD.isocalendar()[1]}  ({WS.strftime('%d-%b')} to {WE.strftime('%d-%b-%y')})", ws=iso(WS), we=iso(WE),
-            generated=dt.datetime.now().strftime('%d-%b-%Y %H:%M'), source=f"LQP: PMS {AT.strftime('%d-%b-%y %H:%M')} (LQ TOPSIDE: LQ MODULE + LQ UTILITY) + LQP schedule {SCH_DATE}",
+            generated=dt.datetime.now().strftime('%d-%b-%Y %H:%M'), source=f"LQP: PMS {AT.strftime('%d-%b-%y %H:%M')} (LQ TOPSIDE: LQ MODULE + LQ UTILITY) + LQP schedule {SCH_DATE}" + (f" + revised plan {dt.date.fromisoformat(REV['at']).strftime('%d-%b-%y')}" if REV else ''),
             cutoff_label=AT.strftime('%d-%b-%Y %H:%M') + ' (PMS data)', week_range=f"{WS.strftime('%d-%b')} to {WE.strftime('%d-%b-%Y')}", module='LQP', mdr_cut=MDR_CUT)
 data = dict(meta=meta, kpi=K, hist=hist, by_disc=by_disc, precom=precom, itrb_kpi=itrb_kpi, cc=cc, skyline=sky, rundown=rundown, highlights=hl, hl_cols=[], hl_hidden=[],
             pc_itra=[it_row(x) for x in A if (x['sub'], x['disc']) in pck and not x['c']],
             pc_punch=[pun(x) for x in PL if (x['sub'], x['disc']) in pck and x['pcat'] in ('MDR punch', 'Construction punch')],
-            pc_itrb=[dict(it_row(x), plan=x['p']) for x in B if (x['sub'], x['disc']) in (pck | skk) and not x['c']],
+            pc_itrb=[dict(it_row(x), plan=x['e']) for x in B if (x['sub'], x['disc']) in (pck | skk) and not x['c']],
             pc_pab=sorted([pun(x) for x in PL if (x['sub'], x['disc']) in (pck | skk) and x['cat'] in ('A', 'B')], key=lambda r: (r['sub'], r['disc'], r['cat'])),
             cc_itra=[it_row(x) for x in A if (x['sub'], x['disc']) in cck and not x['c']],
             cc_punch=[dict(sub=x['sub'], disc=x['disc'], no=x['no'], tag=x['tag'], desc=x['desc'], by=x['by'], due=x['due']) for x in PL if (x['sub'], x['disc']) in cck and x['cat'] == 'A'],
@@ -314,14 +322,15 @@ cfg = dict(
            dict(Row=2, Order=4, Label='PC-DAC signed', Value='{pc_a:num} / {pc_t:num}', Sub='Full <b>{pc_full:num}</b> · Partial <b>{pc_partial:num}</b>', Show='Y'),
            dict(Row=2, Order=5, Label='CSSC signed', Value='{cssc_a:num} / {cssc_t:num}', Sub='{cssc_pct:pct} signed', Show='Y'),
            dict(Row=2, Order=6, Label='RFC signed', Value='{rfc_a:num} / {rfc_t:num}', Sub='{rfc_pct:pct} signed', Show='Y')],
-    pages={'precom': dict(Note='LQP: packages (subsystem + discipline) with ITR-B planned this week (or overdue), next week, completed this week, a delay, or a signed PC-DAC. Plan start / Plan finish = the "Pre-commissioning ..." line of the subsystem in the LQP schedule; weekly plan = ITR-B not done before the week spread from Plan start to Plan finish (same rule as CPP). Click CC-DAC / PC-DAC for details.'),
-           'sky': dict(Note='LQP: one tile per subsystem + discipline with ITR-B, in the week (ending Sunday) of its Plan finish ("Pre-commissioning ..." line of the LQP schedule). Colour = PC-DAC status. Click a tile for details.'),
-           'cc': dict(Note='LQP: CC-DAC certificates not signed with a Target date up to next Sunday, plus those signed this week. Target date = the "Walk-down for ... - CSSC Acceptance" date of the subsystem in the LQP schedule (same for every discipline of the subsystem).'),
-           'ftp': dict(Note='LQP: FTPs from the PMS FTP overview (LQ TOPSIDE). Plan start / Plan finish = the "Commissioning for <system>" line(s) of the LQP schedule; progress = PMS; returned code / IVS status = Project Master Document Register. Click a Description for the subsystems, CC-DAC / ITR / punch status and the open punch list. Read-only for now.'),
+    pages={'precom': dict(Note='LQP: Active = packages (subsystem + discipline) with ITR-B planned this week (or overdue), next week, completed this week, a delay, or a signed PC-DAC. Plan start / Plan finish = the "Pre-commissioning ..." line of the subsystem in the LQP schedule; the revised dates come from the LQP KPI Google Sheet and replace the plan dates where given; weekly plan = ITR-B not done before the week spread from start to finish (same rule as CPP). Click CC-DAC / PC-DAC for details.'),
+           'sky': dict(Note='LQP: one tile per subsystem + discipline with ITR-B, in the week (ending Sunday) of its Revised finish, or its Plan finish ("Pre-commissioning ..." line of the LQP schedule) where no revised date is given. Colour = PC-DAC status. Click a tile for details.'),
+           'cc': dict(Note='LQP: Active = CC-DACs not signed and due up to next Sunday, plus those signed this week; All packages = every CC-DAC not signed. Target date = the "Walk-down for ... - CSSC Acceptance" date of the subsystem in the LQP schedule (same for every discipline of the subsystem). The Revised finish (LQP KPI Google Sheet) replaces it where given; the Band follows it.'),
+           'ftp': dict(Note='LQP: FTPs from the PMS FTP overview (LQ TOPSIDE). Plan start / Plan finish = the "Commissioning for <system>" line(s) of the LQP schedule; the revised dates (LQP KPI Google Sheet) replace them where given; progress = PMS; returned code / IVS status = Project Master Document Register. Click a Description for the subsystems, CC-DAC / ITR / punch status and the open punch list. Read-only for now.'),
            'lt': dict(undev=1), 'vm': dict(undev=1),
            'hl': dict(Note='LQP: issues from the LQ commissioning daily report (18-Dec-26). Read-only for now.', readonly=1)},
-    headers={'ftp.n2s': 'Plan start', 'ftp.n2c': 'Plan finish', 'precom.n2s': 'Plan start', 'precom.n2c': 'Plan finish', 'cc.wd': 'Target date'},
-    drop=['precom.rvs', 'precom.rvc', 'ftp.rvs', 'ftp.rvc', 'cc.n02', 'cc.plan'])
+    headers={'ftp.n2s': 'Plan start', 'ftp.n2c': 'Plan finish', 'precom.n2s': 'Plan start', 'precom.n2c': 'Plan finish', 'cc.wd': 'Target date', 'ftp.rvc': 'Revised finish'},
+    allrows=1, add=[dict(after='cc.wd', Header='Revised start', Field='rvs'), dict(after='cc.rvs', Header='Revised finish', Field='rvc')],
+    drop=['cc.n02', 'cc.plan'])
 json.dump(dict(data=data, cfg=cfg), open(OUT, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
 print('LQP: data', iso(DD), '| ITR-B', K['itrb_tot'], 'open', K['itrb_rem'], '| this week ITR-B', K['itrb_a'], '/', K['itrb_t'], '| CC-DAC', K['cc_signed'], '/', K['cc_keys'],
       '| precom rows', len(precom), '| CC-DAC plan rows', len(cc), '| skyline', len(sky), dict(collections.Counter(t['st'] for t in sky)), '| rundown weeks', len(W), '| highlights', len(hl))

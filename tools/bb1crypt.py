@@ -139,8 +139,13 @@ def lqp_data(live, base, mdr=None, fh=None):
             with open(t + '/mdr_status.json', 'w', encoding='utf8') as f: json.dump(mdr, f)
         with open(t + '/fh.json', 'w', encoding='utf8') as f: json.dump(fh or {}, f)
         # output captured: the run log is public, never show figures or messages with data
+        rv, ra = os.path.join(os.path.dirname(live) or '.', 'lqp_rev.sealed'), []   # revised plan from the LQP KPI Google Sheet (tools/lqprev.py)
+        if os.path.exists(rv):
+            g = json.loads(unseal_bytes(rv)); ra = [f'--rev={t}/rev.json']
+            with open(t + '/rev.json', 'w', encoding='utf8') as f: json.dump(g, f)
+            print('LQP revised plan of', g['at'], '-', len(g['cc']), 'CC-DAC,', len(g['pc']), 'PC-DAC,', len(g['ftp']), 'FTP')
         r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lqp.py'), t + '/pms.json', t + '/sched.json',
-                            t + '/issues.json', t + '/out.json', f'--mdr={t}/mdr_status.json', f'--fh={t}/fh.json'], capture_output=True)
+                            t + '/issues.json', t + '/out.json', f'--mdr={t}/mdr_status.json', f'--fh={t}/fh.json'] + ra, capture_output=True)
         if r.returncode: raise RuntimeError('lqp.py failed')
         print('LQP data built from the PMS pull of', j['at'])
         return open(t + '/out.json', encoding='utf8').read().replace('</', '<\\/')
