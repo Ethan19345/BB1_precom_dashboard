@@ -182,6 +182,7 @@ body.skfson{overflow:hidden}body.skfson #toast{z-index:70}.card.skfs{position:fi
 @media(min-width:1100px){body.noside .blogo{display:inline-block}}
 @media(max-width:1099px){#main,body.noside #main{margin-left:0;padding-left:14px;padding-right:14px}#side{box-shadow:6px 0 24px rgba(0,0,0,.25)}#brand{width:auto}.w6{grid-column:span 12!important}}
 @media(max-width:820px){.pies.p3{grid-template-columns:1fr;gap:14px}.pies.p3 .pie+.pie{border-left:0;border-top:1px solid #e8ecf0;padding-top:12px}.pies.p3 .ps{min-height:0}.sgrp{flex-direction:column}.sgrp .gh{width:auto;padding:7px 14px;border-right:0;border-bottom:1px solid #e8ecf0}.sgrp .row{grid-template-columns:repeat(2,minmax(0,1fr))}.stt{border-top:1px solid #edf0f3}#who{display:none}.chips .cl,.rdq>span{width:100%}}
+.tt.fixed{min-width:100%}
 /* ---- layout fixes 28-Dec-26 (same look): no clipped table, frozen first column, tidy legend, phone header ---- */
 @media(min-width:1100px) and (max-width:1339px){.w6{grid-column:span 12!important}}
 #tb-precom_sum th{white-space:normal}#tb-precom_sum th,#tb-precom_sum td{padding-left:4px;padding-right:4px}
@@ -387,7 +388,7 @@ document.addEventListener('click',ev=>{const tr=ev.target.closest&&ev.target.clo
 
 
 /* ---------------- page tables: sort / filter / column chooser / widths (kept per browser) ---------------- */
-const TS={};function tsOf(id){if(!TS[id]){let x={};try{x=JSON.parse(localStorage.getItem('bb1dash-tbl-'+id)||'{}')}catch(e){};TS[id]=Object.assign({order:[],hidden:[],w:{},s:null,f:{}},x)}return TS[id]}
+const TS={};function tsOf(id){if(!TS[id]){let x={};try{x=JSON.parse(localStorage.getItem('bb1dash-tbl-'+id)||'{}')}catch(e){};TS[id]=Object.assign({order:[],hidden:[],w:{},s:null,f:{}},x);if(Object.values(TS[id].w).reduce((a,v)=>a+(+v||0),0)>2500)TS[id].w={}/* widths saved while zoomed out were far too wide */}return TS[id]}
 function tsSave(id){try{localStorage.setItem('bb1dash-tbl-'+id,JSON.stringify(TS[id]))}catch(e){}}
 const PG={};
 function pageCols(p){const all=CONFIG.columns.filter(c=>c.Table===p.Id);const S=tsOf(p.Id);const hs=all.map(c=>c.Header);
@@ -407,12 +408,14 @@ function pageRows(p){const S=tsOf(p.Id);const{all}=pageCols(p);let r=rowsOf(p.Da
  return r}
 /* layout 28-Dec-26: wider text columns = shorter rows; 'Listed' shows the short word, full text in the tooltip (filter / sort still use the full value) */
 const LAYW={Description:190,PIC:84,Constraints:440,Remark:320,Listed:104};
+/* resized tables: saved widths are the minimum; when the page is wider (zoom out) the main text column takes the spare width, so the table always fills the page */
+const flexCol=vis=>{for(const h of['Concerns','Constraints','Issues','Remark','Status (latest email)','Description']){const i=vis.findIndex(c=>c.Header===h);if(i>=0)return i}return vis.length-1};
 const layW=c=>Math.max(+c.Width||0,LAYW[c.Header]||0);
 function pageHTML(p){const S=tsOf(p.Id);const{vis}=pageCols(p);const r=pageRows(p);PG[p.Id]=r;const nf=Object.values(S.f).filter(Boolean).length;
  const fixed=Object.keys(S.w).length>0;const tw=fixed?vis.reduce((a,c)=>a+(+S.w[c.Header]||120),0):0;
  const th=vis.map(c=>{const f=String(c.Format||'');const cls=/^num|^pct/.test(f)?'n':/date/.test(f)?'c':'';const so=S.s&&S.s.h===c.Header?`<span class="si">${S.s.d>0?'▲':'▼'}</span>`:'';
   return `<th class="${cls}" data-h="${esc(c.Header)}"${!fixed&&layW(c)?` style="min-width:${layW(c)}px"`:''}>${esc(c.Header)}${so}<span class="mb${S.f[c.Header]?' on':''}" data-thm="${esc(c.Header)}" data-pg="${esc(p.Id)}">▾</span><span class="rz" data-rz="${esc(c.Header)}" data-pg="${esc(p.Id)}"></span></th>`}).join('');
- const cg=fixed?`<colgroup>${vis.map(c=>`<col style="width:${+S.w[c.Header]||120}px">`).join('')}</colgroup>`:'';
+ const cg=fixed?`<colgroup>${vis.map((c,i)=>`<col style="width:${i===flexCol(vis)?'auto':(+S.w[c.Header]||120)+'px'}">`).join('')}</colgroup>`:'';
  return `<div class="tbar">${DRILL&&DRILL.page===p.Id?`<span class="drill">From ${esc(DRILL.label)} – ${DRILL.keys.size} packages<button class="btn ghost sm" data-drillx="1">✕ Show all</button></span>`:''}${avOn(p)?`<span class="avsw"><button class="btn sm${S.allv?' ghost':''}" data-allv="0" data-pg="${esc(p.Id)}" title="Packages in the weekly window">Active</button><button class="btn sm${S.allv?'':' ghost'}" data-allv="1" data-pg="${esc(p.Id)}" title="Every package of the report">All packages</button></span>`:''}<button class="btn ghost sm" data-colm="${esc(p.Id)}">Columns</button>${nf?`<button class="btn ghost sm" data-clrf="${esc(p.Id)}">Clear filters (${nf})</button>`:''}<button class="btn ghost sm" data-rstv="${esc(p.Id)}">Reset view</button>${p.Id==='precom'&&MOD==='CPP'?'<button class="btn sm" id="kpiXls" title="Excel file: Summary + one sheet per discipline with the in-week ITR-B KPI and the backlog (orange column)">⇩ Export in-week KPI + backlog (Excel)</button>':''}<span class="small">${r.length} rows · click ▾ in a header to sort / filter · drag a header edge to resize</span></div>`+
   `<div class="scroll"><table class="tt${fixed?' fixed':''}" data-pg="${esc(p.Id)}"${fixed?` style="width:${tw}px"`:''}>${cg}<thead><tr>${th}</tr></thead><tbody>${r.map((x,i)=>'<tr>'+vis.map(c=>cell(c,x,i)).join('')+'</tr>').join('')}</tbody></table></div>`}
 function rePage(id){const p=CONFIG.pages.find(x=>x.Id===id);const el=document.getElementById('pb-'+id);if(!p||!el)return;
@@ -450,10 +453,10 @@ document.addEventListener('click',ev=>{const t=ev.target;
  if(!t.closest('#thmenu')&&!t.closest('#colmenu'))hideMenus()});
 let RZ=null;
 document.addEventListener('mousedown',ev=>{const t=ev.target;if(!t.dataset||!t.dataset.rz)return;ev.preventDefault();const id=t.dataset.pg;const S=tsOf(id);const tb=t.closest('table');
- if(!Object.keys(S.w).length){tb.querySelectorAll('th').forEach(th=>S.w[th.dataset.h]=Math.round(th.getBoundingClientRect().width))}
+ if(!Object.keys(S.w).length){tb.style.width='1px';/* natural widths, not the ones stretched by the zoom */tb.querySelectorAll('th').forEach(th=>S.w[th.dataset.h]=Math.round(th.getBoundingClientRect().width))}
  RZ={id,h:t.dataset.rz,x:ev.clientX,w0:S.w[t.dataset.rz]||120};rePage(id)});
 document.addEventListener('mousemove',ev=>{if(!RZ)return;const S=tsOf(RZ.id);S.w[RZ.h]=Math.max(40,RZ.w0+ev.clientX-RZ.x);const p=CONFIG.pages.find(x=>x.Id===RZ.id);const{vis}=pageCols(p);
- const tb=document.querySelector(`table.tt[data-pg="${RZ.id}"]`);if(!tb)return;const i=vis.findIndex(c=>c.Header===RZ.h);const col=tb.querySelectorAll('col')[i];if(col)col.style.width=S.w[RZ.h]+'px';tb.style.width=vis.reduce((a,c)=>a+(+S.w[c.Header]||120),0)+'px'});
+ const tb=document.querySelector(`table.tt[data-pg="${RZ.id}"]`);if(!tb)return;const i=vis.findIndex(c=>c.Header===RZ.h);const col=tb.querySelectorAll('col')[i];if(col&&i!==flexCol(vis))col.style.width=S.w[RZ.h]+'px';tb.style.width=vis.reduce((a,c)=>a+(+S.w[c.Header]||120),0)+'px'});
 document.addEventListener('mouseup',()=>{if(RZ){tsSave(RZ.id);RZ=null}});
 /* ---------------- pen edits (Concerns, CC-DAC Actual / PQC / PTSC-McP) ---------------- */
 const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${p(d.getDate())}-${d.toLocaleString('en-GB',{month:'short'})} ${p(d.getHours())}:${p(d.getMinutes())}`};
