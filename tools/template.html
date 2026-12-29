@@ -604,7 +604,7 @@ function ccSync(){if(!DATA)return;const f=(k,full,part,none)=>{const s=GSK[k];re
  if(!Array.isArray(DATA.itrb_kpi))return;
  DATA.itrb_kpi.forEach(r=>{const v=f(r.sub+'|'+r.disc,'Full CC-DAC','Partial CC-DAC','');if(v!=null)r.ccs=v});
  const pie=[];DATA.itrb_kpi.forEach(r=>{const b={sub:r.sub,disc:r.disc,subc:r.subc},ccl={'Full CC-DAC':'Open – Full CC-DAC','Partial CC-DAC':'Open – Partial CC-DAC'}[r.ccs]||'Open – no CC-DAC';
-  [['In week','Done – as plan',Math.min(r.act,r.wk)],['In week','Done – outside plan',Math.max(0,r.act-r.wk)],['In week',ccl,r.short],['Next week',ccl,r.nxt]].forEach(([p,c,v])=>{if(v)pie.push(Object.assign({},b,{pie:p,cat:c,v}))})});
+  [['In week','Done – as plan',Math.min(r.act,r.wk)],['In week','Done – outside plan',Math.max(0,r.act-r.wk-(r.bla||0))],['In week','Done – backlog',r.bla||0],['In week',ccl,r.short],['Next week',ccl,r.nxt]].forEach(([p,c,v])=>{if(v)pie.push(Object.assign({},b,{pie:p,cat:c,v}))})});
  DATA.precom_pie=pie}
 function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;
  const G={};if(GSCC&&Array.isArray(GSCC.rows))GSCC.rows.forEach(a=>{G[a[0]+'|'+a[1]]={wd:a[2],cc:a[3],act:a[4]}});
@@ -757,6 +757,7 @@ function ltLayout(){if(!LTGS||CONFIG._lt)return;CONFIG._lt=1;const C=CONFIG.colu
  old.forEach(c=>{if(c.Field==='cc')return;if(c.Field==='status')L.push(col('lt',0,'Progress','p','bar',90));L.push(c.Field==='desc'?Object.assign({},c,{Edit:'popup'}):c.Field==='tp'?Object.assign({},c,{Width:72}):c);if(c.Field==='remark')L.push(col('lt',0,'Issues','issues','pre',380,'popup'))});
  L.forEach((c,i)=>c.Order=i+1);CONFIG.columns=keep.concat(L);
  Object.entries(LTAB).forEach(([t,a])=>a.forEach((c,i)=>CONFIG.columns.push(col(t,i+1,c[0],c[1],c[2],c[3]))));
+ {const c=CONFIG.cards.find(c=>String(c.Value).includes('{lt_t}'));if(c)c.Sub='completed / target this week<br>Overall: {lt_label}'}/* 0 / 3 = this week, 11 of 49 = overall (user 29-Dec-26) */
  const p=CONFIG.pages.find(x=>x.Id==='lt');if(p){p.Note='Progress, test dates and issues: Google Sheet "N2/He Leak Test Monitor" of '+dshow(LTGS.date)+'. Completed = 100 %, Partial = above 0 %, Delay = 0 % with the planned start passed. ITR-B sign-off, CC-DAC and punch: PMS. Click a Description or an Issues cell for the CC-DAC status, ITR-B, valves, vendor package and open punch list.';
   p.Options='popup=lt_dac,lt_itr,lt_valve,lt_vendor,lt_hand,lt_punch; key=tp; popup_titles=CC-DAC status by subsystem (Piping, Mechanical, Instrument)|Leak test ITR-B in PMS|Instrument valves – remaining issues|Vendor package issues|Construction handover|Open punch (PMS); popup_group=lt_punch:disc:Piping|Mechanical|Instrument'}}
 function applyLT(IT,PL,CT){if(!LTGS||!Array.isArray(DATA.lt))return;ltLayout();
@@ -797,7 +798,7 @@ function applyLT(IT,PL,CT){if(!LTGS||!Array.isArray(DATA.lt))return;ltLayout();
  const co={A:0,B:1,C:2};T.lt_punch.sort((a,b)=>(co[a.cat]??3)-(co[b.cat]??3)||a.sub.localeCompare(b.sub));Object.assign(DATA,T);
  const K=DATA.kpi,w0=DATA.meta.ws,w1=DATA.meta.we,inw=x=>x&&x.slice(0,10)>=w0&&x.slice(0,10)<=w1,n=s=>DATA.lt.filter(r=>r.status===s).length;
  K.lt_t=DATA.lt.filter(r=>inw(r.pf)).length;K.lt_a=DATA.lt.filter(r=>r.status==='Completed'&&inw(r.af)).length;K.lt_done=n('Completed');K.lt_total=DATA.lt.length;
- K.lt_label=`${K.lt_done} of ${K.lt_total} TPs completed · ${n('Partial')} partial · ${n('Delay')} delayed`}
+ K.lt_label=`${K.lt_done} of ${K.lt_total} completed · ${n('Partial')} partial · ${n('Delay')} delayed`}
 if(DATA&&Array.isArray(DATA.cc))ccRemarks(null);
 if(DATA)applyLT(null,null,null);
 ccSync();
@@ -840,7 +841,10 @@ function tileHTML(t){const o=opts(t.Options),ds=t.Dataset;const st=s=>`style="${
    const pin=v>=0.16;return `<tr${pop?` class="click" data-tile="${esc(t.Id)}" data-pop="${i}"`:''}><td style="width:30%">${esc(x[lf])}</td><td><div class="pbar" title="Actual ${pct(v)}${o.plan?' · N02 plan '+pct(pv):''}"><i style="width:${Math.min(100,v*100)}%;background:${c}">${pin?pct(v):''}</i>${pin?'':`<span class="o" style="left:calc(${Math.min(100,v*100)}% + 5px)">${pct(v)}</span>`}${o.plan?`<s style="left:${Math.min(100,pv*100)}%"></s>`:''}</div></td>${o.plan?`<td class="n" style="width:62px;color:#6b7684">${pct(pv)}</td>`:''}${ex.map(([f])=>`<td style="white-space:nowrap">${tag(f,x[f])}</td>`).join('')}${o.date?`<td class="c" style="width:84px">${esc(dshow(x[o.date]))}</td>`:''}</tr>`}).join('')+(r.length?'':`<tr><td colspan="${4+ex.length}" class="small">Nothing in this filter.</td></tr>`)+'</table></div>'}
  case'pies':{const BL=ds==='precom_pie';const all=BL?rowsOf(ds).concat(backlogRows(),(DATA.itrb_kpi||[]).filter(x=>x.bla>0).map(x=>({sub:x.sub,disc:x.disc,subc:x.subc,pie:'Backlog',cat:'Done – this week',v:x.bla}))):rowsOf(ds);const ch=chipsHTML(t,all);const r=chipFilter(t,all);const lf=t['Label field'],vf=t['Series / Value']||'v';
   const order=String(o.order||'').split(',').map(x=>x.trim()).filter(Boolean);const cols=String(o.colors||'').split(',').map(x=>COL(x.trim()));
+  /* in-week achieved = every ITR-B done in the week, backlog included (user 29-Dec-26) */
+  if(BL){const i=order.indexOf('Done – outside plan');if(i>=0&&!order.includes('Done – backlog')){order.splice(i+1,0,'Done – backlog');cols.splice(i+1,0,'#5f8f9c')}}
   const sp=o.split;const groups=sp?(String(o.split_order||'').split(',').map(x=>x.trim()).filter(Boolean)):[''];if(BL&&!groups.includes('Backlog'))groups.push('Backlog');const subs=Object.fromEntries(String(o.subtitles||'').split('|').map(x=>{const i=x.indexOf(':');return [x.slice(0,i).trim(),x.slice(i+1).trim()]}));
+  if(BL&&subs['In week'])subs['In week']=subs['In week'].replace('as plan / outside plan)','as plan / outside plan / backlog)');
   if(BL)subs.Backlog=subs.Backlog||'delayed PC-DACs (finish overdue): done this week and still open by CC-DAC status';
   const pies=groups.map(g=>{const rr=sp?r.filter(x=>x[sp]===g):r;const cats=(order.length?order:[...new Set(rr.map(x=>x[lf]))]).map(c=>g==='Backlog'&&c==='Done – as plan'?'Done – this week':c);
    const parts=cats.map((c,i)=>({n:c,c:cols[i]||COL('teal'),v:rr.filter(x=>x[lf]===c).reduce((a,x)=>a+(+x[vf]||0),0)}));const tot=parts.reduce((a,p)=>a+p.v,0);
@@ -867,15 +871,15 @@ function blSplit(){if(!DATA||!Array.isArray(DATA.precom)||!Array.isArray(DATA.it
  const f=(x,op)=>{const fin=String(FN[x.sub+'|'+x.disc]||'').slice(0,10);x._bs={wk:x.wk,act:x.act,nxt:x.nxt,short:x.short};x.bla=0;if(!fin)return;
   if(fin<ws){x.wk=0;x.nxt=0;x.bla=+x.act||0}else if(fin<cut&&op>0){x.wk=Math.min(+x.wk||0,+x.act||0);x.nxt=0}else if(fin<nm)x.nxt=0};
  DATA.precom.forEach(r=>{f(r,r.rem);r.short=Math.max(0,(+r.wk||0)-(+r.act||0)+r.bla)});
- DATA.itrb_kpi.forEach(x=>{f(x,OP[x.sub+'|'+x.disc+(L?'':'|'+x.subc)]||0);x.act=(+x.act||0)-x.bla;x.short=Math.max(0,(+x.wk||0)-x.act)});
+ DATA.itrb_kpi.forEach(x=>{f(x,OP[x.sub+'|'+x.disc+(L?'':'|'+x.subc)]||0);x.act=+x.act||0;x.short=Math.max(0,(+x.wk||0)-x.act+x.bla)});
  const mine=DATA.itrb_kpi.filter(x=>L||x.subc==='PTSCMC'),BK=backlogRows().filter(x=>L||x.subc==='PTSCMC'),K=DATA.kpi,S=(l,k)=>l.reduce((a,x)=>a+(+x[k]||0),0),D=(l,k)=>l.reduce((a,x)=>a+(+x._bs[k]||0)-(+x[k]||0),0);
- K._bs={itrb_t:K.itrb_t,itrb_a:K.itrb_a,itrb_next:K.itrb_next};K.itrb_bla=S(mine,'bla');K.itrb_blo=S(BK,'v');K.itrb_t-=D(L?mine:DATA.precom,'wk');K.itrb_next-=D(L?mine:DATA.precom,'nxt');K.itrb_a-=K.itrb_bla;
+ K._bs={itrb_t:K.itrb_t,itrb_a:K.itrb_a,itrb_next:K.itrb_next};K.itrb_bla=S(mine,'bla');K.itrb_blo=S(BK,'v');K.itrb_t-=D(L?mine:DATA.precom,'wk');K.itrb_next-=D(L?mine:DATA.precom,'nxt');
  if(L&&'itrb_pk' in K){Object.assign(K._bs,{itrb_pk:K.itrb_pk,itrb_pk_done:K.itrb_pk_done});K.itrb_pk=mine.filter(x=>x.wk>0).length;K.itrb_pk_done=mine.filter(x=>x.wk>0&&x.act>=x.wk).length}
- (DATA.by_disc||[]).forEach(d=>{const m=mine.filter(x=>x.disc===d.disc),q=(L?mine:DATA.precom).filter(x=>x.disc===d.disc);d._bs={wk:d.wk,act:d.act,nxt:d.nxt};d.wk-=D(q,'wk');d.nxt-=D(q,'nxt');d.act-=S(m,'bla');d.bl=S(BK.filter(x=>x.disc===d.disc),'v');d.bld=S(m,'bla')});
+ (DATA.by_disc||[]).forEach(d=>{const m=mine.filter(x=>x.disc===d.disc),q=(L?mine:DATA.precom).filter(x=>x.disc===d.disc);d._bs={wk:d.wk,act:d.act,nxt:d.nxt};d.wk-=D(q,'wk');d.nxt-=D(q,'nxt');d.bl=S(BK.filter(x=>x.disc===d.disc),'v');d.bld=S(m,'bla')});
  ccSync();
  K.itrb_blt=K.itrb_blo+K.itrb_bla;
  /* own card for the backlog with its ITR-B done in the week (user 25-Dec-26) */
- {const i=CONFIG.cards.findIndex(c=>String(c.Value).includes('{itrb_t}'));if(i>=0&&!CONFIG.cards.some(c=>String(c.Value).includes('itrb_blt'))){if(!L)CONFIG.cards[i].Sub='done / target (in progress)';
+ {const i=CONFIG.cards.findIndex(c=>String(c.Value).includes('{itrb_t}'));if(i>=0&&!CONFIG.cards.some(c=>String(c.Value).includes('itrb_blt'))){CONFIG.cards[i].Sub=L?String(CONFIG.cards[i].Sub).replace(/^done \/ weekly plan/,'done (incl. {itrb_bla:num} backlog) / weekly plan'):'done (incl. {itrb_bla:num} backlog) / target';
   CONFIG.cards.splice(i+1,0,Object.assign({},CONFIG.cards[i],{Label:'ITR-B backlog'+(L?' (all)':' (PTSCMC)'),Value:'{itrb_bla:num} / {itrb_blt:num}',Sub:'done / backlog · <b>{itrb_blo:num}</b> still open'}))}}
  const C=CONFIG.columns,i=C.findIndex(c=>c.Table==='precom_sum'&&c.Field==='nxt');if(i>=0&&!C.some(c=>c.Table==='precom_sum'&&c.Field==='bl'))C.splice(i+1,0,Object.assign({},C[i],{Header:'Backlog open',Field:'bl',Order:(+C[i].Order||0)+0.5}),Object.assign({},C[i],{Header:'Backlog done this week',Field:'bld',Order:(+C[i].Order||0)+0.6}));
  CONFIG.tiles.forEach(t=>{if(t.Id==='precom_sum'&&!/,bl\b/.test(t.Options||''))t.Options=String(t.Options||'').replace(/(total=[^;]*?nxt)/,'$1,bl,bld')})}
