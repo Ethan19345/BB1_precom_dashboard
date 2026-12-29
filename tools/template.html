@@ -757,7 +757,7 @@ function ltLayout(){if(!LTGS||CONFIG._lt)return;CONFIG._lt=1;const C=CONFIG.colu
  old.forEach(c=>{if(c.Field==='cc')return;if(c.Field==='status')L.push(col('lt',0,'Progress','p','bar',90));L.push(c.Field==='desc'?Object.assign({},c,{Edit:'popup'}):c.Field==='tp'?Object.assign({},c,{Width:72}):c);if(c.Field==='remark')L.push(col('lt',0,'Issues','issues','pre',380,'popup'))});
  L.forEach((c,i)=>c.Order=i+1);CONFIG.columns=keep.concat(L);
  Object.entries(LTAB).forEach(([t,a])=>a.forEach((c,i)=>CONFIG.columns.push(col(t,i+1,c[0],c[1],c[2],c[3]))));
- {const c=CONFIG.cards.find(c=>String(c.Value).includes('{lt_t}'));if(c)c.Sub='completed / target this week<br>Overall: {lt_label}'}/* 0 / 3 = this week, 11 of 49 = overall (user 29-Dec-26) */
+ {const c=CONFIG.cards.find(c=>String(c.Value).includes('{lt_t}'));if(c)c.Sub='completed / target<br>{lt_label}'}/* 0 / 3 = this week, 11 of 49 = overall (user 29-Dec-26) */
  const p=CONFIG.pages.find(x=>x.Id==='lt');if(p){p.Note='Progress, test dates and issues: Google Sheet "N2/He Leak Test Monitor" of '+dshow(LTGS.date)+'. Completed = 100 %, Partial = above 0 %, Delay = 0 % with the planned start passed. ITR-B sign-off, CC-DAC and punch: PMS. Click a Description or an Issues cell for the CC-DAC status, ITR-B, valves, vendor package and open punch list.';
   p.Options='popup=lt_dac,lt_itr,lt_valve,lt_vendor,lt_hand,lt_punch; key=tp; popup_titles=CC-DAC status by subsystem (Piping, Mechanical, Instrument)|Leak test ITR-B in PMS|Instrument valves – remaining issues|Vendor package issues|Construction handover|Open punch (PMS); popup_group=lt_punch:disc:Piping|Mechanical|Instrument'}}
 function applyLT(IT,PL,CT){if(!LTGS||!Array.isArray(DATA.lt))return;ltLayout();
@@ -798,7 +798,7 @@ function applyLT(IT,PL,CT){if(!LTGS||!Array.isArray(DATA.lt))return;ltLayout();
  const co={A:0,B:1,C:2};T.lt_punch.sort((a,b)=>(co[a.cat]??3)-(co[b.cat]??3)||a.sub.localeCompare(b.sub));Object.assign(DATA,T);
  const K=DATA.kpi,w0=DATA.meta.ws,w1=DATA.meta.we,inw=x=>x&&x.slice(0,10)>=w0&&x.slice(0,10)<=w1,n=s=>DATA.lt.filter(r=>r.status===s).length;
  K.lt_t=DATA.lt.filter(r=>inw(r.pf)).length;K.lt_a=DATA.lt.filter(r=>r.status==='Completed'&&inw(r.af)).length;K.lt_done=n('Completed');K.lt_total=DATA.lt.length;
- K.lt_label=`${K.lt_done} of ${K.lt_total} completed · ${n('Partial')} partial · ${n('Delay')} delayed`}
+ K.lt_label=`${K.lt_total} test packs, ${K.lt_done} completed and ${n('Partial')} partial`}
 if(DATA&&Array.isArray(DATA.cc))ccRemarks(null);
 if(DATA)applyLT(null,null,null);
 ccSync();
