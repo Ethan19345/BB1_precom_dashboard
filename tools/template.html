@@ -138,7 +138,7 @@ body.locked .pen,body.locked .hlbar,body.locked .xr,body.locked .hb,body.locked 
 #colmenu .cr{display:flex;align-items:center;gap:6px;padding:2px 0}#colmenu .cr span{flex:1}#colmenu button.ar{border:1px solid #c9d1d9;background:#fff;border-radius:3px;cursor:pointer;padding:0 6px}
 .pen{cursor:pointer;color:var(--teal);margin-left:6px;font-size:13px;opacity:.75}.pen:hover{opacity:1}
 td.pend{background:#fff6d6}.ped textarea{width:100%;min-height:90px;font:12px Arial}.ped input{font:12px Arial}.ped .bt{margin-top:4px;display:flex;gap:6px;align-items:center}
-td.lnk{cursor:pointer}td.lnk:hover{background:#eef6fb}td.lnk .small{color:#1f5f8f}
+td.lnk{cursor:pointer}td.lnk:hover{background:#eef6fb}td.lnk .small{color:#1f5f8f}td[data-pop=ach]{color:#1f5f8f;font-weight:600;cursor:pointer}td[data-pop=ach]:hover{background:#eef6fb;text-decoration:underline}
 .pie{position:relative}.pies{display:grid;grid-template-columns:1fr 1fr;gap:6px}.pies.p3 .ps{min-height:46px}.pies.p3{grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
 .csd{color:#6b7684;font-size:.92em;font-style:italic}
 .hlt td{vertical-align:top}.hc{min-height:18px;outline:none;white-space:pre-wrap;padding:2px 3px;border-radius:2px}.hc:hover{background:#f3f8fb}.hc:focus{background:#fffbe6;box-shadow:0 0 0 1px #f2b705 inset}
@@ -228,6 +228,12 @@ const CONFIG=/*__CONFIG__*/null||DEFAULT_CONFIG();
 /* Subcontractor column (user 28-Dec-26) on Pre-Com Monitor, CC-DAC Plan and FTP Monitor, CPP and LQP; added here so it needs no new Config file */
 function addSubc(C){[['precom','disc'],['cc','disc'],['ftp','desc']].forEach(([T,after])=>{const L=C.columns||[];if(L.some(c=>c.Table===T&&c.Field==='subc'))return;const i=L.findIndex(c=>c.Table===T&&c.Field===after);if(i>=0)L.splice(i+1,0,{Table:T,Order:L[i].Order,Header:'Subcontractor',Field:'subc',Format:'text',Edit:null,Width:null})});return C}
 addSubc(CONFIG);
+/* Achievable ITR-B on CC-DAC Plan (user 30-Dec-26), CPP and LQP: ITR-B still open in the subsystem + discipline = what a Full CC-DAC releases. Click = the list */
+function addAch(C){const L=C.columns||[],i=L.findIndex(c=>c.Table==='cc'&&c.Field==='pla'),p=(C.pages||[]).find(x=>x.Id==='cc');if(p&&!/Achievable ITR-B/.test(p.Note||''))p.Note=((p.Note||'')+' Achievable ITR-B = ITR-B still open in the package, released by a Full CC-DAC (all subcontractors); click the number for the list.').trim();if(i<0||!p||L.some(c=>c.Table==='cc'&&c.Field==='achb'))return C;
+ L.splice(i+1,0,{Table:'cc',Order:L[i].Order,Header:'Achievable ITR-B',Field:'achb',Format:'num',Edit:'popup:ach',Width:null});
+ L.filter(c=>c.Table==='pc_itrb').forEach(c=>L.push(Object.assign({},c,{Table:'cc_ach'})));
+ p.Options=[p.Options,'popup_ach=cc_ach','key_ach=sub+disc','popup_titles_ach=Achievable ITR-B if Full CC-DAC is achieved'].filter(Boolean).join('; ');return C}
+addAch(CONFIG);
 /* ================= built-in default (same as Dashboard Config.xlsx when it was created) ================= */
 function DEFAULT_CONFIG(){return {theme:{},tiles:[],cards:[],pages:[],columns:[]}}
 /* company logo (PTSC M&C, file supplied by the user 24-Dec-26): white panel on top of the menu, small in the top bar when the menu is hidden */
@@ -271,7 +277,11 @@ function ico(a,t){if(t==null||t===''||!+t)return'';const r=(+a||0)/+t;return r>=
 function ftpSubc(){const S={},C={},put=(M,k,v)=>{if(v)M[k]=String(v).split(' / ').map(x=>x.trim()).filter(Boolean)};(DATA.skyline||[]).forEach(t=>put(S,t.sub+'|'+t.disc,t.subc));(DATA.cc||[]).forEach(r=>{put(C,r.sub+'|'+r.disc,r.subc);if(MOD==='CPP')put(C,'CPPT-'+String(r.sub).replace('.','-')+'|'+r.disc,r.subc)});
  const B={},A={};(DATA.ftp_detail||[]).forEach(d=>{const k=d.sub+'|'+d.disc,n=(M,L)=>(L||[]).forEach(x=>{const m=M[d.ftp]=M[d.ftp]||{};m[x]=(m[x]||0)+1});n(B,S[k]);n(A,C[k])});
  (DATA.ftp||[]).forEach(f=>{const m=B[f.no]||A[f.no]||{};f.subc=Object.keys(m).sort((a,b)=>m[b]-m[a]||a.localeCompare(b)).join(' / ')})}
-function rowsOf(ds,filter){if(ds==='ftp')ftpSubc();let r=DATA[ds];if(!Array.isArray(r))return[];r=r.slice();
+/* rows with a Full CC-DAC get no number: their ITR-B are already released. cc_ach (pop-up list) is not enumerable, so Export Data does not carry it twice */
+function ccAch(){const S=x=>MOD==='CPP'?String(x).replace(/^CPPT-/,'').replace('-','.'):x,N={},L=(DATA.pc_itrb||[]).map(x=>{const y=Object.assign({},x,{sub:S(x.sub)}),k=y.sub+'|'+y.disc;N[k]=(N[k]||0)+1;return y});
+ (DATA.cc||[]).forEach(r=>{r.achb=r.band==='Completed'||(r.band==='Signed this week'&&!r.itra)||/^(Priority\. )?(DAC|CSSC) Completed\./.test(r.remark||'')?null:N[r.sub+'|'+r.disc]||0});
+ Object.defineProperty(DATA,'cc_ach',{value:L,enumerable:false,configurable:true,writable:true})}
+function rowsOf(ds,filter){if(ds==='ftp')ftpSubc();if(ds==='cc')ccAch();let r=DATA[ds];if(!Array.isArray(r))return[];r=r.slice();
  if(filter){try{const fn=new Function('r','with(r){return ('+filter+')}');r=r.filter(x=>{try{return fn(x)}catch(e){return false}})}catch(e){console.warn('bad filter',filter)}}return r}
 const seriesOf=s=>String(s||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const[f,n,c]=x.split(':');return{f:f.trim(),n:(n||f).trim(),c:COL(c)}});
 
@@ -296,6 +306,7 @@ function cell(c,r,ri){const v=c.Field?r[c.Field]:'';const f=String(c.Format||'te
  const T=EDTYPES[c.Edit];
  if(T&&T.pen){const id=T.key(r),e=ED[id];const shown=T.part?[r[T.auto],e?manLines(e.value):(r[T.part]||'')].filter(Boolean).join('\n'):e?e.value:v;const inner=cell(Object.assign({},c,{Edit:''}),Object.assign({},r,{[c.Field]:shown}));
   return inner.replace(/^<td([^>]*)>/,(m,a)=>{let at=a;if(e&&!edDone(e))at=/class="/.test(at)?at.replace('class="','class="pend '):at+' class="pend"';return `<td${at} data-pen="${esc(c.Edit)}" data-ri="${ri}" data-f="${esc(c.Field)}"${e?(edDone(e)?` title="Edit by ${esc(e.saved_by||e.by||'')} – embedded (Save edits)"`:` title="Pending edit by ${esc(e.by||'')} – click Save edits to embed"`):''}>`}).replace(/<\/td>$/,'<span class="pen" title="Edit">✎</span></td>')}
+ if(c.Field==='achb'&&!v)return v==null?'<td class="n" title="Full CC-DAC signed: its ITR-B are already released">–</td>':'<td class="n">0</td>';
  if(/^popup(:|$)/.test(String(c.Edit||'')))return cell(Object.assign({},c,{Edit:''}),r).replace(/^<td([^>]*)>/,(m,a)=>`<td${a} class="lnk" data-popi="${ri}" data-pop="${esc(String(c.Edit).split(':')[1]||'')}" title="Click for details">`);
  if(c.Edit)return `<td>${edIn(c.Edit,r,v)}</td>`;
  if(c.Field==='listed')return `<td style="white-space:nowrap" title="${esc(v)}">${esc(String(v??'').replace(/\s*\(.*\)$/,''))}</td>`;
@@ -417,7 +428,7 @@ function pageRows(p){const S=tsOf(p.Id);const{all}=pageCols(p);let r=rowsOf(p.Da
  if(avOn(p)&&!S.allv&&!(DRILL&&DRILL.page===p.Id))r=r.filter(avKeep(p.Dataset));
  if(DRILL&&DRILL.page===p.Id)r=r.filter(x=>DRILL.keys.has(x.sub+'|'+x.disc));
  Object.entries(S.f).forEach(([h,F])=>{const c=all.find(x=>x.Header===h);if(!c||!F)return;r=r.filter(x=>{const v=fv(c,x);if(F.vals&&!F.vals.includes(v))return false;if(F.q&&!v.toLowerCase().includes(F.q.toLowerCase()))return false;return true})});
- if(S.s){const c=all.find(x=>x.Header===S.s.h);if(c){const k=x=>{const v=c.Field?x[c.Field]:'';return v==null?'':v};r.sort((a,b)=>{const x=k(a),y=k(b);const n=fsort(x,y,String(x),String(y));const _u=(undefined,{numeric:true});return S.s.d*n})}}
+ if(S.s){const c=all.find(x=>x.Header===S.s.h);if(c){const k=x=>{const v=c.Field?x[c.Field]:'';return v==null?'':v};r.sort((a,b)=>{const x=k(a),y=k(b);if((x==='')!==(y===''))return x===''?1:-1;const n=fsort(x,y,String(x),String(y));const _u=(undefined,{numeric:true});return S.s.d*n})}}
  return r}
 /* layout 28-Dec-26: wider text columns = shorter rows; 'Listed' shows the short word, full text in the tooltip (filter / sort still use the full value) */
 const LAYW={Subsystem:100,Description:190,PIC:84,Constraints:440,Remark:320,Listed:104,Subcontractor:116};
@@ -1243,7 +1254,7 @@ function lqpConfig(){const C=JSON.parse(JSON.stringify(MODS.CPP.config)),P=LQPDA
  /* LQP dates are read from the Google Sheet, so they show as plain dates, not as input boxes */
  C.columns.forEach(c=>{if(['precom','ftp'].includes(c.Table)&&['rvs','rvc'].includes(c.Field))Object.assign(c,{Edit:null,Format:'date_blue'})});
  (P.add||[]).forEach(a=>{const[T,F]=a.after.split('.'),i=C.columns.findIndex(c=>c.Table===T&&c.Field===F);if(i>=0)C.columns.splice(i+1,0,{Table:T,Order:C.columns[i].Order,Header:a.Header,Field:a.Field,Format:'date_blue',Edit:null,Width:null})});
- return addSubc(C)}
+ return addAch(addSubc(C))}
 function setModule(m){if(m===MOD||!LQPDATA)return;if(!MODS.CPP)MODS.CPP={data:Object.assign({},DATA),config:Object.assign({},CONFIG),theme:Object.assign({},TH)};
  if(m==='LQP'&&!MODS.LQP)MODS.LQP={data:Object.assign({cs_types:DATA.cs_types},LQPDATA.data),config:lqpConfig()};
  if(MOD==='CPP')MODS.CPP.data=Object.assign({},DATA);
