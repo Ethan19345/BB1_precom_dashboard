@@ -194,6 +194,14 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
             print('leak test sheet of', g['date'], '-', len(g['rows']), 'test packs')
         except Exception as e:
             print('::warning::leak test sheet not added:', type(e).__name__)
+    bo = os.path.join(b_, 'bod.sealed')   # BOD report: short issue texts written from the PIC comments (used only while that comment is unchanged)
+    if os.path.exists(bo) and '/*__BODTX__*/null' in html:
+        try:
+            g = json.loads(unseal(bo)); assert g['items']
+            html = html.replace('/*__BODTX__*/null', json.dumps(g, ensure_ascii=False).replace('</', '<\\/'), 1)
+            print('BOD report texts of', g['at'], '-', len(g['items']), 'items')
+        except Exception as e:
+            print('::warning::BOD report texts not added:', type(e).__name__)
     fh, ff = None, os.path.join(b_, 'ftphist.sealed')   # FTP progress per day (tools/ftphist.py) for the actual FTP line of the rundown
     if os.path.exists(ff):
         try:
