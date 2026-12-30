@@ -617,7 +617,11 @@ function ccSync(){if(!DATA)return;const f=(k,full,part,none)=>{const s=GSK[k];re
  const pie=[];DATA.itrb_kpi.forEach(r=>{const b={sub:r.sub,disc:r.disc,subc:r.subc},ccl={'Full CC-DAC':'Open – Full CC-DAC','Partial CC-DAC':'Open – Partial CC-DAC'}[r.ccs]||'Open – no CC-DAC';
   [['In week','Done – as plan',Math.min(r.act,r.wk)],['In week','Done – outside plan',Math.max(0,r.act-r.wk-(r.bla||0))],['In week','Done – backlog',r.bla||0],['In week',ccl,r.short],['Next week',ccl,r.nxt]].forEach(([p,c,v])=>{if(v)pie.push(Object.assign({},b,{pie:p,cat:c,v}))})});
  DATA.precom_pie=pie}
-function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;
+/* Current CC-DAC plan from today's Google Sheet (user 30-Dec-26): WalkDown Date (else Forecast Walkdown) + 3 days; no date in the sheet = N02. A plan date edited in the dashboard still wins */
+function ccPlanGS(){if(!DATA||!Array.isArray(DATA.cc)||!GSCC||!Array.isArray(GSCC.rows)||!GSCC.rows.length||GSCC.rows[0].length<6)return;const W={};GSCC.rows.forEach(a=>{W[a[0]+'|'+a[1]]=a[5]||''});
+ DATA.cc.forEach(r=>{const k=r.sub+'|'+r.disc;if(!(k in W))return;if(r._pl0==null)r._pl0=(r._eo&&'plan' in r._eo?r._eo.plan:r.plan)||'';const w=W[k],pl=w?new Date(Date.parse(w+'T00:00:00Z')+3*864e5).toISOString().slice(0,10):(r.n02?String(r.n02).slice(0,10):r._pl0);
+  r.wd=w||(r.wd?'TBU':r.wd);if(r._eo&&'plan' in r._eo)r._eo.plan=pl;else r.plan=pl})}
+function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;ccPlanGS();
  const G={};if(GSCC&&Array.isArray(GSCC.rows))GSCC.rows.forEach(a=>{G[a[0]+'|'+a[1]]={wd:a[2],cc:a[3],act:a[4]}});
  const A={},P={};(DATA.cc_itra||[]).forEach(x=>{const k=x.sub+'|'+x.disc;(A[k]=A[k]||{})[x.type]=(A[k][x.type]||0)+1});
  (DATA.cc_punch||[]).forEach(x=>{const k=x.sub+'|'+x.disc;P[k]=(P[k]||0)+1});
@@ -646,7 +650,8 @@ function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;
    if(s!=null){const sg=/Completed|Partial/.test(s);r.ccs=/^(DAC|CSSC) Completed/.test(s)?'Full CC-DAC':/^Partial/.test(s)?'Partial CC-DAC':'Not complete CC-DAC';r.ccact=sg?((c&&c.act)||GSD[k]||''):''}
    if(c){if(c.plan)r.ccplan=c.plan;r.remark=c.remark}})}
   /* CC-DAC achieved this week = rows whose Actual (Google Sheet actual finish date, status Completed / Partial) is in the shown week (user 23-Dec-26) */
-  if(DATA.kpi){const ws=DATA.meta.ws,we=DATA.meta.we;DATA.kpi.cc_a=DATA.cc.filter(ccWk).length}}
+  if(DATA.kpi){const ws=DATA.meta.ws,we=DATA.meta.we;DATA.kpi.cc_a=DATA.cc.filter(ccWk).length;
+   if(GSCC&&ws&&we){const d=(x,n)=>new Date(Date.parse(x+'T00:00:00Z')+n*864e5).toISOString().slice(0,10),nm=d(ws,7),ne=d(we,7);DATA.kpi.cc_t=DATA.cc.filter(ccTg).length;DATA.kpi.cc_next=DATA.cc.filter(r=>r.plan&&r.plan>=nm&&r.plan<=ne&&!/^(Completed|Signed)/.test(r.band)).length}}}
 /* CC-DAC target of the week = same rule as the card: Current CC-DAC plan in the week, not signed before it */
 const ccTg=r=>{const ws=DATA.meta.ws,we=DATA.meta.we;return !!r.plan&&r.plan>=ws&&r.plan<=we&&!(r.act&&r.act<ws)};
 let PMSCC=null;const ccWk=r=>{const ws=DATA.meta.ws,we=DATA.meta.we,a=String(r.act||'').slice(0,10);return a&&a>=ws&&a<=we&&/^(Completed|Signed)/.test(r.band)};
@@ -1128,6 +1133,8 @@ function applyRev(){if(MOD!=='CPP'||!DATA.precom)return;const RL=!!DATA.meta.rol
    f.var=p>=1?'Completed':U==null?'No plan date':T>ws+6?'Not yet':U<cut?'Delay':'In progress';
    f.n2p=U==null||T==null?0:Math.max(0,Math.min(1,(cut-T+1)/(U-T+1)));f.tfin=f.rvc||f.n2c;
    f.state=p>=1?'Completed':(p<f.n2p-1e-9||f.var==='Delay')?'Delay':p<=0?'Not yet started':'Ongoing'}
+  /* one Delay rule on Dashboard and FTP Monitor (user 30-Dec-26): progress below the planned progress; planned = revised dates first, else N02 */
+  if(f.state==='Delay')f.var='Delay';else if(f.var==='Delay')f.var=f.p>=1?'Completed':'In progress';
   if(f.steps&&f.wk!==''){sw+=f.steps*(+f.wk||0);sp+=f.steps}});
  if(DATA.kpi&&DATA.ftp&&DATA.ftp.length){if(!DATA.kpi._ftp_wk0)DATA.kpi._ftp_wk0=DATA.kpi.ftp_wk;const tot=DATA.ftp.reduce((a,f)=>a+(+f.steps||0),0);
   DATA.kpi.ftp_wk=any&&tot?sw/tot:DATA.kpi._ftp_wk0;DATA.kpi.ftp_delay=DATA.ftp.filter(f=>f.state==='Delay').length}}
@@ -1249,7 +1256,7 @@ let MOD='CPP';const MODS={};
 function undevHTML(name){return `<div class="undev"><div class="i">🛠</div><b>${esc(name||'This part')}</b> – under development for LQP.<div class="small">This part is not built for LQP yet – it is on the LQP track list.</div></div>`}
 function lqpConfig(){const C=JSON.parse(JSON.stringify(MODS.CPP.config)),P=LQPDATA.cfg;C.theme=Object.assign({},C.theme,{title:P.title});
  C.tiles=P.tiles.map((t,i)=>{const b=t.base?MODS.CPP.config.tiles.find(x=>x.Id===t.base):null;const q=Object.assign({},b||{Show:'Y'},t,{Order:i+1});if(t.optdel)q.Options=String(q.Options||'').split(';').filter(x=>!x.trim().startsWith(t.optdel+'=')).join(';');return q});
- C.cards=P.cards;C.pages=C.pages.map(p=>{const x=P.pages[p.Id]||{};const q=Object.assign({},p);if(x.undev){q.Options='undev=1';q.Note=''}if(x.readonly)q.Options='';if(x.Note)q.Note=x.Note;return q});
+ C.cards=P.cards;C.pages=C.pages.filter(p=>!(P.pages[p.Id]||{}).hide).map(p=>{const x=P.pages[p.Id]||{};const q=Object.assign({},p);if(x.undev){q.Options='undev=1';q.Note=''}if(x.readonly)q.Options='';if(x.Note)q.Note=x.Note;return q});
  const DROP=new Set(P.drop||[]);C.columns=C.columns.filter(c=>!DROP.has(c.Table+'.'+c.Field)).map(c=>{const h=P.headers[c.Table+'.'+c.Field];return h?Object.assign({},c,{Header:h}):c});
  /* LQP dates are read from the Google Sheet, so they show as plain dates, not as input boxes */
  C.columns.forEach(c=>{if(['precom','ftp'].includes(c.Table)&&['rvs','rvc'].includes(c.Field))Object.assign(c,{Edit:null,Format:'date_blue'})});

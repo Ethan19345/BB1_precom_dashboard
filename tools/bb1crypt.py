@@ -19,7 +19,7 @@ The repository never holds readable project data:
         template.html: the page code is taken from the repo template and only the data blocks
         (DATA / CONFIG / LQPDATA) from the sealed dashboard, so page fixes go online without a new weekly build.
 """
-import base64, csv, gzip, io, json, os, re, struct, sys, zipfile
+import base64, csv, datetime, gzip, io, json, os, re, struct, sys, zipfile
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -62,7 +62,11 @@ def _iso(s):
     m = re.match(r'(\d{4})-(\d\d)-(\d\d)', s) or None
     if m: return f'{m[1]}-{m[2]}-{m[3]}'
     m = re.match(r'(\d{1,2})/(\d{1,2})/(\d{4})', s)
-    return f'{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}' if m else ''
+    if not m: return ''
+    for mo, dd in ((m[2], m[1]), (m[1], m[2])):   # dd/mm/yyyy; 9/23/2026 can only be mm/dd/yyyy
+        try: return datetime.date(int(m[3]), int(mo), int(dd)).isoformat()
+        except ValueError: pass
+    return ''
 
 
 def gscc(db_path):
@@ -79,14 +83,19 @@ def gscc(db_path):
     cs = next((ix(x) for x in ('CC Dossier Status', 'DAC Completed', 'CSSC Completed') if ix(x) is not None), None)
     sd, wd = ix('Discipline'), ix('Status WalkDown')
     ac = ix('Actual Finish Date', cs or 0)
+    wdd, fc = ix('WalkDown Date'), ix('Forest cast Walkdown')   # plan to walk down (user 30-Dec-26: Current CC-DAC plan = this + 3 days, else N02)
     out = []
     g = lambda r, i: r[i].strip() if i is not None and i < len(r) else ''
     for r in rows[hi + 1:]:
         s = g(r, 0)
         if not re.fullmatch(r'\d{1,2}\.\d{1,2}', s): continue
         a, b = s.split('.'); s = f'{int(a):02d}.{b.ljust(2, "0")}'
-        out.append([s, g(r, sd), g(r, wd), g(r, cs), _iso(g(r, ac))])
+        out.append([s, g(r, sd), g(r, wd), g(r, cs), _iso(g(r, ac)), _iso(g(r, wdd)) or _iso(g(r, fc))])
     print('database: CC-DAC status of', len(out), 'rows from the', day, 'Google Sheet snapshot')
+    sg = [r for r in out if re.search(r'Completed|Partial', r[3], re.I)]; nd = sum(1 for r in sg if r[4])
+    if len(sg) > 50 and nd < len(sg) / 2:   # 30-Dec-26: the 07:15 copy caught the sheet while most dates were missing
+        print('::warning::CC-DAC Google Sheet snapshot looks incomplete: only', nd, 'of', len(sg), 'signed rows have an Actual Finish Date - plan dates not taken from it, take a new snapshot')
+        out = [r[:5] for r in out]
     return {'date': day, 'rows': out}
 
 

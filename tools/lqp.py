@@ -326,7 +326,7 @@ cfg = dict(
            'sky': dict(Note='LQP: one tile per subsystem + discipline with ITR-B, in the week (ending Sunday) of its Revised finish, or its Plan finish ("Pre-commissioning ..." line of the LQP schedule) where no revised date is given. Colour = PC-DAC status. Click a tile for details.'),
            'cc': dict(Note='LQP: Active = CC-DACs not signed and due up to next Sunday, plus those signed this week; All packages = every CC-DAC not signed. Target date = the "Walk-down for ... - CSSC Acceptance" date of the subsystem in the LQP schedule (same for every discipline of the subsystem). The Revised finish (LQP KPI Google Sheet) replaces it where given; the Band follows it.'),
            'ftp': dict(Note='LQP: FTPs from the PMS FTP overview (LQ TOPSIDE). Plan start / Plan finish = the "Commissioning for <system>" line(s) of the LQP schedule; the revised dates (LQP KPI Google Sheet) replace them where given; progress = PMS; returned code / IVS status = Project Master Document Register. Click a Description for the subsystems, CC-DAC / ITR / punch status and the open punch list. Read-only for now.'),
-           'lt': dict(undev=1), 'vm': dict(undev=1),
+           'lt': dict(hide=1), 'vm': dict(hide=1),   # no LQP leak test source, Vendor Mob not needed (user 30-Dec-26)
            'hl': dict(Note='LQP: issues from the LQ commissioning daily report (18-Dec-26). Read-only for now.', readonly=1)},
     headers={'ftp.n2s': 'Plan start', 'ftp.n2c': 'Plan finish', 'precom.n2s': 'Plan start', 'precom.n2c': 'Plan finish', 'cc.wd': 'Target date', 'ftp.rvc': 'Revised finish'},
     allrows=1, add=[dict(after='cc.wd', Header='Revised start', Field='rvs'), dict(after='cc.rvs', Header='Revised finish', Field='rvc')],
