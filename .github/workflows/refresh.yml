@@ -62,6 +62,13 @@ jobs:
           t = os.environ['RUNNER_TEMP']; db = None
           try: db = next(x['uuid'] for x in json.load(open(t + '/d1.json')) if x['name'] == 'bb1-edits')
           except Exception: print('::warning::online store of the comments: the Cloudflare token may not use D1, comments are not shared between devices')
+          if not db:
+              import re
+              for f in ('d1c.txt', 'd1e.txt', 'd1.json'):   # only the error text of Cloudflare, no ids
+                  try: x = re.sub(r'[0-9a-f]{32}', '***', open(t + '/' + f).read())
+                  except Exception: continue
+                  for l in x.splitlines():
+                      if re.search(r'code: ?\d|"code"|uthenticat|ermission|ot authorized', l): print(f, l.strip()[:160])
           try: v = json.load(open(t + '/sync.json'))
           except Exception: v = {}
           o = 'name = "bb1ptscmc-precom"\npages_build_output_dir = "./site"\ncompatibility_date = "2026-09-01"\n'
