@@ -176,7 +176,7 @@ for k, c in sorted(CCD.items()):
     band = 'Signed this week' if c['a'] else 'No plan date' if not plan else 'Backlog' if plan < iso(WS) else 'This week' if plan <= iso(WE) else 'Next week' if plan <= iso(NE) else 'Later'
     ty = collections.Counter(x['type'] for x in oa)
     fd = lambda x: dt.date.fromisoformat(x).strftime('%d-%b-%y')
-    remark = ('Signed ' + fd(c['a']) + '. ' if c['a'] else '') + (('Remaining ' + ', '.join(f'{n} {t}' for t, n in sorted(ty.items())) + '. ') if oa else '') + (f'{len(pa)} Punch A to close.' if pa else '') + ('' if oa or pa or c['a'] else 'Ready for WD')
+    remark = ('Signed ' + fd(c['a']) + '. ' if c['a'] else '') + (('Remaining ' + ', '.join(f'{n} {t}' for t, n in sorted(ty.items())) + '. ') if oa else '') + (f'{len(pa)} Punch A to close.' if pa else '') + ('' if oa or pa or c['a'] else 'WD Ready')
     cc.append(dict(sub=sub, desc=SD.get(sub, ''), disc=disc, itra=len(oa), pla=len(pa), n02='', wd=c['pl'], plan=plan, rvs=c['rv'][0], rvc=c['rv'][1],
                    band=band, listed='Signed this week' if c['a'] else 'Plan (backlog / this / next week)' if plan and plan <= iso(NE) else 'Planned after next week' if plan else 'No plan date', act=c['a'], remark=remark.strip(), pqc='', pic='',
                    subc=' / '.join(s for s, _ in collections.Counter(x['sc'] for x in IA.get(k, []) if x['sc']).most_common())))
