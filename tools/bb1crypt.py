@@ -269,18 +269,28 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
         eh = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=es, iterations=ITER).derive(ek.encode())
         html = html.replace('/*__EDITKEY__*/null', json.dumps({'s': base64.b64encode(es).decode(), 'i': ITER, 'h': base64.b64encode(eh).decode()}), 1)
         print('edit lock: master key hash added')
-        # online store of the edits (functions/api/edits.js, user 31-Dec-26): random keys derived from the private key; the write key only opens with the Master key
-        if '/*__SYNC__*/null' in html and os.environ.get('SYNC_URL'):
-            import hashlib, hmac
-            d = lambda n: hmac.new(os.environ['BASE_PRIVATE_KEY'].strip().encode(), b'bb1-sync-' + n, hashlib.sha256).digest()
-            r, w, ws, wi = d(b'read').hex(), d(b'write').hex(), os.urandom(16), os.urandom(12)
-            wk = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=ws, iterations=ITER).derive(ek.encode())
-            b6 = lambda x: base64.b64encode(x).decode()
-            html = html.replace('/*__SYNC__*/null', json.dumps({'u': os.environ['SYNC_URL'], 'r': r, 'k': b6(d(b'data')), 'w': {
-                's': b6(ws), 'i': ITER, 'iv': b6(wi), 'ct': b6(AESGCM(wk).encrypt(wi, w.encode(), None))}}), 1)
-            if os.environ.get('SYNC_OUT'):
-                json.dump({'R': r, 'RH': hashlib.sha256(r.encode()).hexdigest(), 'WH': hashlib.sha256(w.encode()).hexdigest()}, open(os.environ['SYNC_OUT'], 'w'))
-            print('online store of the edits: connected')
+        # comments backup in the Google Sheet (tools/sheetstore.gs, user 31-Dec-26): base/store.sealed = {"url": web app}; random keys derived from the private key; the write key only opens with the Master key
+        so = os.path.join(b_, 'store.sealed')
+        if '/*__SYNC__*/null' in html and os.path.exists(so):
+            try:
+                import hashlib, hmac, urllib.request
+                url = json.loads(unseal(so))['url']
+                d = lambda n: hmac.new(os.environ['BASE_PRIVATE_KEY'].strip().encode(), b'bb1-sync-' + n, hashlib.sha256).digest()
+                r, w, ws, wi = d(b'read').hex(), d(b'write').hex(), os.urandom(16), os.urandom(12)
+                wk = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=ws, iterations=ITER).derive(ek.encode())
+                b6 = lambda x: base64.b64encode(x).decode()
+                html = html.replace('/*__SYNC__*/null', json.dumps({'u': url, 'r': r, 'w': {
+                    's': b6(ws), 'i': ITER, 'iv': b6(wi), 'ct': b6(AESGCM(wk).encrypt(wi, w.encode(), None))}}), 1)
+                h = lambda x: hashlib.sha256(x.encode()).hexdigest()
+                try:
+                    q = urllib.request.Request(url, data=json.dumps({'op': 'init', 'RH': h(r), 'WH': h(w)}).encode(), headers={'Content-Type': 'text/plain'})
+                    a = json.load(urllib.request.urlopen(q, timeout=60))
+                    if a.get('ok'): print('comments backup (Google Sheet): connected, last backup', (a.get('last') or {}).get('at', 'none yet'))
+                    else: print('::warning::comments backup (Google Sheet): the sheet is linked to other keys')
+                except Exception as e:
+                    print('::warning::comments backup (Google Sheet) does not answer:', getattr(e, 'code', type(e).__name__))
+            except Exception as e:
+                print('::warning::comments backup (Google Sheet) not added:', type(e).__name__)
     else:
         print('edit lock: no EDIT_KEY secret (or old dashboard) - page is read-only')
     salt, iv = os.urandom(16), os.urandom(12)

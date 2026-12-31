@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['base/**', 'tools/**', 'functions/**', '.github/workflows/**']
+    paths: ['base/**', 'tools/**', '.github/workflows/**']
 
 permissions:
   contents: read
@@ -40,8 +40,6 @@ jobs:
           BASE_PRIVATE_KEY: ${{ secrets.BASE_PRIVATE_KEY }}
           DASH_PASS: ${{ secrets.DASH_PASS }}
           EDIT_KEY: ${{ secrets.EDIT_KEY }}
-          SYNC_URL: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && 'https://bb1ptscmc-precom.pages.dev/api/edits' || '' }}
-          SYNC_OUT: ${{ runner.temp }}/sync.json
         run: |
           LIVE=base/live.sealed; [ -f "$LIVE" ] || LIVE=-
           DB=base/database.sealed; [ -f "$DB" ] || DB=-
@@ -54,38 +52,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           npx --yes wrangler@4 pages project create bb1ptscmc-precom --production-branch=main >/dev/null 2>&1 || true
-          # online store of the comments: free D1 database bb1-edits (holds ciphertext only), bound to functions/api/edits.js
-          npx --yes wrangler@4 d1 create bb1-edits >"$RUNNER_TEMP/d1c.txt" 2>&1 || true
-          npx --yes wrangler@4 d1 list --json >"$RUNNER_TEMP/d1.json" 2>"$RUNNER_TEMP/d1e.txt" || true
-          python - <<'PY'
-          import json, os
-          t = os.environ['RUNNER_TEMP']; db = None
-          try: db = next(x['uuid'] for x in json.load(open(t + '/d1.json')) if x['name'] == 'bb1-edits')
-          except Exception: print('::warning::online store of the comments: the Cloudflare token may not use D1, comments are not shared between devices')
-          if not db:
-              import re
-              for f in ('d1c.txt', 'd1e.txt', 'd1.json'):   # only the error text of Cloudflare, no ids
-                  try: x = re.sub(r'[0-9a-f]{32}', '***', open(t + '/' + f).read())
-                  except Exception: continue
-                  for l in x.splitlines():
-                      if re.search(r'code: ?\d|"code"|uthenticat|ermission|ot authorized', l): print(f, l.strip()[:160])
-          try: v = json.load(open(t + '/sync.json'))
-          except Exception: v = {}
-          o = 'name = "bb1ptscmc-precom"\npages_build_output_dir = "./site"\ncompatibility_date = "2026-09-01"\n'
-          if v: o += '\n[vars]\n' + ''.join(f'{k} = "{x}"\n' for k, x in v.items() if k in ('RH', 'WH'))
-          if db: o += f'\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "bb1-edits"\ndatabase_id = "{db}"\n'
-          open('wrangler.toml', 'w').write(o); print('online store of the comments:', 'database ready' if db else 'no database')
-          PY
-          npx --yes wrangler@4 pages deploy --branch=main --commit-dirty=true
-          sleep 8
-          python - <<'PY'
-          import json, os, urllib.request
-          try:
-              r = json.load(open(os.environ['RUNNER_TEMP'] + '/sync.json'))['R']
-              q = urllib.request.Request('https://bb1ptscmc-precom.pages.dev/api/edits', headers={'Authorization': 'Bearer ' + r, 'User-Agent': 'bb1-check'})
-              print('online store of the comments: works,', len(json.load(urllib.request.urlopen(q, timeout=30))['rows']), 'edits stored')
-          except Exception as e: print('::warning::online store of the comments does not answer:', getattr(e, 'code', type(e).__name__))
-          PY
+          npx --yes wrangler@4 pages deploy site --project-name=bb1ptscmc-precom --branch=main --commit-dirty=true
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
