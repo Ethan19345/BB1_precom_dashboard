@@ -28,6 +28,9 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0        # the PMS file of the start of the week is read from the history
+          filter: blob:none
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'

@@ -160,6 +160,29 @@ def lqp_data(live, base, mdr=None, fh=None):
         return open(t + '/out.json', encoding='utf8').read().replace('</', '<\\/')
 
 
+def plweek(live_path):
+    """open punch at the start of the published week = the uploaded PMS file (git history) nearest to Monday 00:00 (UTC+7)"""
+    import subprocess, datetime as dt
+    git = lambda *a: subprocess.run(['git', *a], check=True, capture_output=True).stdout
+    t = lambda s: dt.datetime.fromisoformat(s.strip().replace('Z', '+00:00')) + dt.timedelta(hours=7)
+    af = live_path.replace('.sealed', '.at'); now = t(open(af).read()); d = now.date() - dt.timedelta(days=now.weekday())
+    mon = dt.datetime.combine(d, dt.time(), now.tzinfo); best = None
+    for c in git('log', '--format=%H', '--', af).decode().split():
+        a = t(git('show', c + ':' + af).decode())
+        if best is None or abs(a - mon) < abs(best[0] - mon): best = (a, c)
+        if a < mon - dt.timedelta(days=4): break
+    if not best or abs(best[0] - mon) > dt.timedelta(days=2): return None
+    tmp = live_path + '.wk'
+    try:
+        open(tmp, 'wb').write(git('show', best[1] + ':' + live_path)); L = json.loads(unseal(tmp))
+    finally:
+        if os.path.exists(tmp): os.remove(tmp)
+    o = {}
+    for a in L['pl']: o.setdefault('|'.join(str(x or '') for x in (a[0], str(a[3] or '').upper(), a[7], a[5])), []).append(re.sub(r'^PL0*', '', str(a[1])))
+    print('punch list at the start of the week: PMS file of', L['at'], '-', len(L['pl']), 'open')
+    return {'at': L['at'], 'ws': d.isoformat(), 'open': o}
+
+
 def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
     pw = os.environ.get('DASH_PASS', '')
     if len(pw) < 8:
@@ -194,6 +217,19 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
             print('leak test sheet of', g['date'], '-', len(g['rows']), 'test packs')
         except Exception as e:
             print('::warning::leak test sheet not added:', type(e).__name__)
+    sy = os.path.join(b_, 'systems.sealed')   # official system names (PMS certificate overview) for the report
+    if os.path.exists(sy) and '/*__SYSN__*/null' in html:
+        try:
+            html = html.replace('/*__SYSN__*/null', json.dumps(json.loads(unseal(sy)), ensure_ascii=False).replace('</', '<\\/'), 1)
+        except Exception as e:
+            print('::warning::system names not added:', type(e).__name__)
+    if live_path.endswith('.sealed') and '/*__PLWK__*/null' in html:
+        try:
+            g = plweek(live_path)
+            if g: html = html.replace('/*__PLWK__*/null', json.dumps(g, separators=(',', ':')).replace('</', '<\\/'), 1)
+            else: print('::warning::no PMS file near the start of the week: punch closed this week not shown')
+        except Exception as e:
+            print('::warning::punch closed this week not added:', type(e).__name__)
     fh, ff = None, os.path.join(b_, 'ftphist.sealed')   # FTP progress per day (tools/ftphist.py) for the actual FTP line of the rundown
     if os.path.exists(ff):
         try:
