@@ -131,7 +131,7 @@ for k, b in sorted(IB.items()):
     ps, plan = rs or n2s, rf or n2c
     pre = sum(1 for x in b if x['c'] and x['c'] < iso(WS)); act = sum(1 for x in b if inw(x['c'], WS, WE))
     wk, nxt = wkplan(tot, rem, pre, ps, plan)
-    var = 'Completed' if rem == 0 else 'No plan date' if not plan else 'Not yet' if ps and ps > iso(WE) else 'Delay' if plan < iso(DD) else 'In progress'
+    var = 'Completed' if rem == 0 else 'No plan date' if not plan else 'Not yet' if ps and ps > iso(WE) else 'Delay' if plan < iso(WS) else 'In progress'
     pa = sum(1 for x in PK.get(k, []) if x['cat'] == 'A'); pb = sum(1 for x in PK.get(k, []) if x['cat'] == 'B')
     last = max((x['c'] for x in b if x['c']), default='')
     if pc and pc['a']: st = 'Full' if rem == 0 and last <= pc['a'] and pa + pb == 0 else 'Partial'
