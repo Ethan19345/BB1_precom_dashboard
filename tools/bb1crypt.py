@@ -269,6 +269,18 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
         eh = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=es, iterations=ITER).derive(ek.encode())
         html = html.replace('/*__EDITKEY__*/null', json.dumps({'s': base64.b64encode(es).decode(), 'i': ITER, 'h': base64.b64encode(eh).decode()}), 1)
         print('edit lock: master key hash added')
+        # online store of the edits (functions/api/edits.js, user 31-Dec-26): random keys derived from the private key; the write key only opens with the Master key
+        if '/*__SYNC__*/null' in html and os.environ.get('SYNC_URL'):
+            import hashlib, hmac
+            d = lambda n: hmac.new(os.environ['BASE_PRIVATE_KEY'].strip().encode(), b'bb1-sync-' + n, hashlib.sha256).digest()
+            r, w, ws, wi = d(b'read').hex(), d(b'write').hex(), os.urandom(16), os.urandom(12)
+            wk = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=ws, iterations=ITER).derive(ek.encode())
+            b6 = lambda x: base64.b64encode(x).decode()
+            html = html.replace('/*__SYNC__*/null', json.dumps({'u': os.environ['SYNC_URL'], 'r': r, 'k': b6(d(b'data')), 'w': {
+                's': b6(ws), 'i': ITER, 'iv': b6(wi), 'ct': b6(AESGCM(wk).encrypt(wi, w.encode(), None))}}), 1)
+            if os.environ.get('SYNC_OUT'):
+                json.dump({'R': r, 'RH': hashlib.sha256(r.encode()).hexdigest(), 'WH': hashlib.sha256(w.encode()).hexdigest()}, open(os.environ['SYNC_OUT'], 'w'))
+            print('online store of the edits: connected')
     else:
         print('edit lock: no EDIT_KEY secret (or old dashboard) - page is read-only')
     salt, iv = os.urandom(16), os.urandom(12)
