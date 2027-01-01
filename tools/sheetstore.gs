@@ -29,8 +29,9 @@ function doPost(e) {
 function save_(q) {
   var E = q.edits; if (!Array.isArray(E) || !E.length || E.length > 5000) return { error: 'nothing to save' };
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try {
-    var S = sheets_(), now = new Date(), t = Utilities.formatDate(now, TZ, 'dd-MMM-yyyy HH:mm:ss'), no = S.b.getLastRow(), by = txt_(q.by);
+  try { // somebody saved after this page had loaded: the page loads again, merges and then saves (two people at the same moment)
+    var S = sheets_(); if (q.base != null && S.b.getLastRow() - 1 !== Number(q.base)) return { ok: true, changed: true, last: last_() };
+    var now = new Date(), t = Utilities.formatDate(now, TZ, 'dd-MMM-yyyy HH:mm:ss'), no = S.b.getLastRow(), by = txt_(q.by);
     var rows = E.map(function (e) {
       var j = JSON.stringify(e), d = []; for (var i = 0; i < 4; i++) d.push(j.substr(i * CUT, CUT));
       if (j.length > 4 * CUT) throw new Error('too long');
@@ -47,11 +48,11 @@ function save_(q) {
 }
 
 function load_() { // the newest version of every edit
-  var S = sheets_(), n = S.e.getLastRow() - 1, m = {};
+  var L = last_(), S = sheets_(), n = S.e.getLastRow() - 1, m = {}; // the time first: a batch written meanwhile is then seen as new
   if (n > 0) S.e.getRange(2, 12, n, 4).getValues().forEach(function (r) {
     try { var e = JSON.parse(r.join('')); if (!m[e.id] || String(e.at) >= String(m[e.id].at)) m[e.id] = e; } catch (x) { }
   });
-  return { ok: true, rows: Object.keys(m).map(function (k) { return m[k]; }), last: last_() };
+  return { ok: true, rows: Object.keys(m).map(function (k) { return m[k]; }), last: L };
 }
 
 function last_() {
