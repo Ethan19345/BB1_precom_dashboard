@@ -8,7 +8,7 @@ Register certs.json: {at, files:{name:size}, keys:{"CC|CPPT-xx-xx|Discipline":{s
   python certs.py new <listing.json> <certs.json>                 certificates still to read (a full one is read once, an unchanged partial never again)
   python certs.py look <out folder> <pdf> [<pdf> ...]             pictures to read: signature dates of all, whole pages of the partial ones
   python certs.py add <certs.json> <readings.json> <PMS live.json> <out.json>
-        readings = [{"file","size","date":"yyyy-mm-dd","items":[[tag,type]],"handover":true,"punch":["PL012345"],"note"}]
+        readings = [{"file","size","date":"yyyy-mm-dd","items":[[tag,type]],"partial":true (PMS files only),"handover":true,"punch":["PL012345"],"note"}]
         handover:true = the certificate accepts only the listed items; else the listed items are the exceptions
 merge() is called by bb1crypt.py at every publish: the scan wins, else the Google Sheet; differences go to the Certificate Check page.
 """
@@ -17,10 +17,14 @@ import datetime, json, os, re, sys
 DI = {'ELEC': 'Electrical', 'INS': 'Instrument', 'INST': 'Instrument', 'MECH': 'Mechanical', 'MEC': 'Mechanical', 'PIP': 'Piping', 'TEL': 'Telecom',
       'HVAC': 'HVAC', 'STR': 'Structure', 'SAF': 'Safety', 'ARC': 'Architecture'}
 
+PD = {'E': 'Electrical', 'I': 'Instrument', 'M': 'Mechanical', 'P': 'Piping', 'T': 'Telecom', 'H': 'HVAC', 'S': 'Structure', 'SF': 'Safety', 'A': 'Architecture'}
+
 
 def parse(n):
     """key and status from a file name; None = not a DAC certificate (CSSC, RFC, other)"""
     n = re.sub(r'\.pdf$', '', os.path.basename(n.replace('\\', '/')), flags=re.I)
+    m = re.search(r'(CPPT-\d\d-\d\d)_([A-Z]+)-(CC|PC)-DAC$', n)   # file uploaded in PMS (tools/certpull.js): the status is the red PARTIAL stamp, given as "partial" in the reading
+    if m and m[2] in PD: return dict(key=f'{m[3]}|{m[1]}|{PD[m[2]]}', partial=None, leak=False, name='PMS ' + m[0])
     m = re.match(r'(PC[_-])?DAC[_-](\d\d)[_-](\d\d)[_-]([A-Za-z]+)(.*)$', n)
     if not m or m[4].upper() not in DI: return None
     return dict(key=f"{'PC' if m[1] else 'CC'}|CPPT-{m[2]}-{m[3]}|{DI[m[4].upper()]}", partial=bool(re.search(r'part?ial|parital', m[5], re.I)),
@@ -29,7 +33,14 @@ def parse(n):
 
 def new(listing, certs):
     todo = []; same = 0
-    for e in json.load(open(listing, encoding='utf-8'))['entries']:
+    J = json.load(open(listing, encoding='utf-8'))
+    if J.get('source') == 'BB1 PMS certificates':   # list of the PMS pull: only certificates without a scan on W:, or a partial one with a new file
+        for sub, disc, cert, act, fid, *_ in J['rows']:
+            k = f'{cert[-6:-4]}|{sub}|{disc}'; o = certs['keys'].get(k)
+            if fid and (not o or o['s'] == 'partial' and certs.get('pms', {}).get(k) != fid): todo.append({'pms': f'{sub}|{cert}', 'finish': act})
+            elif fid: same += 1
+        print(json.dumps({'to_read': todo, 'unchanged': same}, ensure_ascii=False, indent=0)); return
+    for e in J['entries']:
         if e.get('type') != 'file' or not e['name'].lower().endswith('.pdf'): continue
         q = parse(e['name'])
         if not q: continue
@@ -55,7 +66,7 @@ def add(cf, rf, pf, out):
     C, L = json.load(open(cf, encoding='utf-8')), json.load(open(pf, encoding='utf-8')); PL = {re.sub(r'\D', '', x[1]).lstrip('0'): x for x in L['pl']}
     today = datetime.date.today().isoformat()
     for x in sorted(json.load(open(rf, encoding='utf-8')), key=lambda x: x['date']):
-        q = parse(x['file']); k = q['key']; o = C['keys'].get(k); assert '2026-06-01' <= x['date'] <= today, (q['name'], x['date'])
+        q = parse(x['file']); k = q['key']; q['partial'] = bool(x['partial']) if q['partial'] is None else q['partial']; o = C['keys'].get(k); assert '2026-06-01' <= x['date'] <= today, (q['name'], x['date'])
         st, sub, disc = k.split('|'); al = {(a[2], a[5]) for a in L['itr'] if a[0] == sub and a[4] == disc and str(a[5]).endswith('-A' if st == 'CC' else '-B')}
         C['files'][q['name']] = x.get('size')
         if o and o['s'] == 'full' and q['partial']: continue
@@ -67,7 +78,7 @@ def add(cf, rf, pf, out):
         for no in x.get('punch', []):
             p = PL.get(re.sub(r'\D', '', no).lstrip('0'))
             if p: pl.append([p[1], p[3], p[2], p[4], p[5], p[7]])
-            else: x['note'] = '; '.join(filter(None, [x.get('note'), no + ' (not an open punch in PMS)'])); print('NOT OPEN IN PMS:', q['name'], no)
+            else: pl.append([no, '', '', 'Closed in PMS', '', '']); print('CLOSED IN PMS (kept):', q['name'], no)
         C['keys'][k] = {a: b for a, b in dict(s='partial', leak=int(q['leak']), d=x['date'], f=q['name'], na=sorted(na), pl=pl, note=x.get('note', ''), hand=int(bool(x.get('handover')))).items() if b or a == 'na'}
         print(q['name'], x['date'], 'not accepted', len(na), 'punch', len(pl))
     C['at'] = datetime.datetime.now().isoformat(timespec='minutes'); json.dump(C, open(out, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

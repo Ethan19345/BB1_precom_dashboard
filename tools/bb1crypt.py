@@ -261,6 +261,9 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
             d = lqp_data(ll, lb, mdr, fh); i, k = _span(html, 'const LQPDATA='); html = html[:i] + d + html[k:]
         except Exception as e:   # the CPP page must still go online
             print('::warning::LQP module not updated:', type(e).__name__)
+    cp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'certpull.js')
+    if '/*__CPULL__*/null' in html and os.path.exists(cp):   # bookmark of the certificate pull
+        js = open(cp, encoding='utf8').read(); html = html.replace('/*__CPULL__*/null', json.dumps(js[js.index('async function'):].strip(), ensure_ascii=False).replace('</', '<\\/'), 1)
     if db_path not in ('-', '') and os.path.exists(db_path) and '/*__GSCC__*/null' in html:
         try:
             cf = os.path.join(b_, 'certs.sealed'); lv = None
