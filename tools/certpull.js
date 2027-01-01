@@ -29,14 +29,14 @@ async function __bb1CertPull(o){o=Object.assign({all:false,only:null,few:40,dry:
   if(!tb()){say('loading the CPP TOPSIDE table...');vis('a',/^more_horiz$/)[0].click();
    const row=await until(()=>[...document.querySelectorAll('tr')].find(t=>t.offsetParent&&t.innerText.trim()==='CPP TOPSIDE'&&t.querySelector('input')),15000);if(!row)throw new Error('facility list did not open: choose CPP TOPSIDE and Load data yourself, then click again');
    row.querySelector('input').click();await W(700);(vis('button,a',/^select$/i)[0]).click();await W(1200);vis('button,a',/^load data$/i)[0].click();if(!await until(tb,60000))throw new Error('the table did not load')}
-  await W(1500);const T=()=>tb(),sc=()=>T().querySelector('.table-scroll'),rows=()=>[...sc().querySelectorAll('tr')].filter(t=>t.querySelector('td input[type=checkbox]'));
+  await W(1500);let Tl=tb();const T=()=>(Tl=tb()||Tl),sc=()=>T().querySelector('.table-scroll'),rows=()=>[...sc().querySelectorAll('tr')].filter(t=>t.querySelector('td input[type=checkbox]'));
   const cnt=()=>+((T().innerText.match(/-[\d,]+ of ([\d,]+)/)||[])[1]||'0').replace(/,/g,''),num=()=>+((T().innerText.match(/(\d+) row\(s\) selected/)||[])[1]||0),btn=re=>[...T().querySelectorAll('a')].find(a=>re.test(a.textContent.trim()));
   const key=t=>{const c=[...t.cells].map(x=>x.innerText.trim());return(c.find(x=>/^CPPT-\d\d-\d\d$/.test(x))||'')+'|'+(c.find(x=>/-(CC|PC)-DAC$/.test(x))||'')};
   if(num()&&btn(/^close$/)){btn(/^close$/).click();await until(()=>!num(),8000)}
   /* 1. page size 5K  2. DAC only  3. with a finish date */
   say('page size 5K, DAC with a finish date...');const sz=[...T().querySelectorAll('select')].find(x=>[...x.options].some(p=>p.text==='5K')),v5=[...sz.options].find(p=>p.text==='5K').value;
   if(sz.value!==v5){sz.value=v5;sz.dispatchEvent(new Event('change',{bubbles:true}));await until(()=>new RegExp('1-'+cnt()+' of').test(T().innerText.replace(/,/g,'')),30000)}
-  const hd=()=>[...T().querySelectorAll('thead tr')],H=()=>[...hd()[0].cells].map(c=>c.innerText.trim().split('\n')[0]);
+  const hd=()=>[...T().querySelectorAll('thead tr')].filter(t=>t.cells.length>5)/* the filter window has its own small table */,H=()=>[...hd()[0].cells].map(c=>c.innerText.trim().split('\n')[0]);
   if(hd().length<2){[...T().querySelectorAll('a')].find(a=>a.offsetParent&&/filter/i.test(a.innerHTML)).click();if(!await until(()=>hd().length>1,8000))throw new Error('the filter row did not open')}
   {const f=hd()[1].cells[H().indexOf('CertificateName')].querySelector('input'),c=cnt();if(f.value!=='-DAC'){f.focus();f.value='-DAC';['input','change'].forEach(e=>f.dispatchEvent(new Event(e,{bubbles:true})));await until(()=>cnt()!==c,20000)}}
   const goal=L.filter(x=>x.ActualFinishDate).length;
