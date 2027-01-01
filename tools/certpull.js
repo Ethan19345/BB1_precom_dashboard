@@ -1,7 +1,8 @@
 /* BB1 certificate pull (user 01-Jan-27): runs on PMS > Certificate Overview with the user's own sign-in, as a bookmark or from the daily task.
+   Way of working (user): page size 5K, filter CertificateName = DAC with an ActualFinishDate, then one download for everything.
    Saves (1) "BB1 PMS certificates <stamp>.json" = every CC-DAC / PC-DAC with its PMS finish date and file id, (2) ZIP files with the uploaded certificates,
    made by PMS itself with its button "Download file uploaded". Only files not saved before (new file id) are downloaded; 'all' = everything again. Nothing in PMS is changed. */
-async function __bb1CertPull(o){o=Object.assign({all:false,only:null,chunk:60,dry:false},o||{});
+async function __bb1CertPull(o){o=Object.assign({all:false,only:null,few:40,dry:false},o||{});
  const W=ms=>new Promise(r=>setTimeout(r,ms)),say=t=>{let d=document.getElementById('__bb1c');if(!d){d=document.createElement('div');d.id='__bb1c';d.style.cssText='position:fixed;z-index:99999;right:16px;bottom:16px;background:#2f353d;color:#fff;padding:10px 14px;border-radius:4px;font:13px Arial;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:400px;line-height:1.4';document.body.appendChild(d)}d.textContent='BB1 certificates: '+t;window.__bb1cs=t};
  const until=async(f,ms,step)=>{for(let t=0;t<ms;t+=step||300){const v=f();if(v)return v;await W(step||300)}return null};
  if(!/pms-web\.ptscmc\.com\.vn$/.test(location.host)||!/CertificateList/.test(location.pathname)){say('open PMS > Operation > Certificate Overview, then click this bookmark there.');return{error:'not on Certificate Overview'}}
@@ -28,25 +29,36 @@ async function __bb1CertPull(o){o=Object.assign({all:false,only:null,chunk:60,dr
   if(!tb()){say('loading the CPP TOPSIDE table...');vis('a',/^more_horiz$/)[0].click();
    const row=await until(()=>[...document.querySelectorAll('tr')].find(t=>t.offsetParent&&t.innerText.trim()==='CPP TOPSIDE'&&t.querySelector('input')),15000);if(!row)throw new Error('facility list did not open: choose CPP TOPSIDE and Load data yourself, then click again');
    row.querySelector('input').click();await W(700);(vis('button,a',/^select$/i)[0]).click();await W(1200);vis('button,a',/^load data$/i)[0].click();if(!await until(tb,60000))throw new Error('the table did not load')}
-  await W(1500);const T=tb(),sc=T.querySelector('.table-scroll'),rows=()=>[...sc.querySelectorAll('tr')].filter(t=>t.querySelector('td input[type=checkbox]'));
+  await W(1500);const T=()=>tb(),sc=()=>T().querySelector('.table-scroll'),rows=()=>[...sc().querySelectorAll('tr')].filter(t=>t.querySelector('td input[type=checkbox]'));
+  const cnt=()=>+((T().innerText.match(/-[\d,]+ of ([\d,]+)/)||[])[1]||'0').replace(/,/g,''),num=()=>+((T().innerText.match(/(\d+) row\(s\) selected/)||[])[1]||0),btn=re=>[...T().querySelectorAll('a')].find(a=>re.test(a.textContent.trim()));
   const key=t=>{const c=[...t.cells].map(x=>x.innerText.trim());return(c.find(x=>/^CPPT-\d\d-\d\d$/.test(x))||'')+'|'+(c.find(x=>/-(CC|PC)-DAC$/.test(x))||'')};
-  const num=()=>+((T.innerText.match(/(\d+) row\(s\) selected/)||[])[1]||0),btn=re=>[...T.querySelectorAll('a')].find(a=>re.test(a.textContent.trim()));
-  const clear=async()=>{const x=btn(/^close$/);if(num()&&x){x.click();await until(()=>!num(),8000)}};
-  let got=null;/* PMS remembers the first handler it calls, so one hand-over function stays in place and passes on to PMS's own when no pull runs */
-  if(!window.__bb1dh){const a=window.B_DownloadFile,b=window.B_DownloadFile_NewWindown;window.B_DownloadFile=k=>window.__bb1h?window.__bb1h(k):a(k);window.B_DownloadFile_NewWindown=k=>window.__bb1h?window.__bb1h(k):b(k);window.__bb1dh=true}
-  window.__bb1h=async k=>{try{const f=await(window.__origFetch||fetch)('api/App/DownloadFile?downloadKey='+k);got=f.ok?await f.blob():new Error('HTTP '+f.status)}catch(e){got=e}};
-  const tick=new Map();let saved=0;
-  const flush=async()=>{if(!tick.size)return;if(num()!==tick.size)throw new Error(`${num()} rows ticked instead of ${tick.size}`);got=null;const b=[...document.querySelectorAll('button,a')].find(e=>e.offsetParent&&/^download file uploaded$/i.test(e.textContent.trim()));b.click();
-   await until(()=>got,300000,500);if(!got||got instanceof Error)throw new Error('PMS gave no file: '+(got?got.message:'no answer. Reload the page (F5) and click again'));
-   const one=tick.size===1&&!/zip/.test(got.type),nm=one?`BB1 PMS certificates ${ts} ${[...tick.keys()][0].replace(/\|/,'_')}.pdf`:`BB1 PMS certificates ${ts} part ${res.zips.length+1}.zip`;save(got,nm);res.zips.push([nm,tick.size,got.size]);
-   tick.forEach((v,k)=>{old[k]=v;want.delete(k)});localStorage.setItem('BB1_CERTS',JSON.stringify(old));saved+=tick.size;tick.clear();await W(1500);await clear()};
-  await clear();const fp=btn(/^first_page$/);if(fp&&!/disabled/.test(fp.className)){fp.click();await W(2500)}
-  for(let pg=1;want.size&&pg<30;pg++){
-   for(let y=0,e=0;;){sc.scrollTop=y;let s='';for(let i=0;i<20;i++){await W(120);const a=rows().map(key).join();if(rows().length&&a===s&&i>1)break;s=a}
-    for(const t of rows()){const k=key(t),v=want.get(k),i=t.querySelector('input');if(!v||tick.has(k)||!i)continue;const n=num();i.click();if(!await until(()=>num()===n+1,8000,60))throw new Error('could not tick '+k);tick.set(k,v);say(`${saved+tick.size} of ${n0} (${k.replace('|',' ')})`);if(tick.size>=o.chunk){say(`PMS is packing ${tick.size} files...`);await flush()}}
-    if(y+sc.clientHeight>=sc.scrollHeight-4){if(++e>1)break}else e=0;y=Math.min(y+Math.max(200,sc.clientHeight-130),sc.scrollHeight-sc.clientHeight)}
-   if(tick.size){say(`PMS is packing ${tick.size} files...`);await flush()}
-   const nx=btn(/^chevron_right$/);if(!want.size||!nx||/disabled/.test(nx.className))break;const f=rows().map(key).join();sc.scrollTop=0;nx.click();await until(()=>rows().length&&rows().map(key).join()!==f,20000);await W(1500)}
+  if(num()&&btn(/^close$/)){btn(/^close$/).click();await until(()=>!num(),8000)}
+  /* 1. page size 5K  2. DAC only  3. with a finish date */
+  say('page size 5K, DAC with a finish date...');const sz=[...T().querySelectorAll('select')].find(x=>[...x.options].some(p=>p.text==='5K')),v5=[...sz.options].find(p=>p.text==='5K').value;
+  if(sz.value!==v5){sz.value=v5;sz.dispatchEvent(new Event('change',{bubbles:true}));await until(()=>new RegExp('1-'+cnt()+' of').test(T().innerText.replace(/,/g,'')),30000)}
+  const hd=()=>[...T().querySelectorAll('thead tr')],H=()=>[...hd()[0].cells].map(c=>c.innerText.trim().split('\n')[0]);
+  if(hd().length<2){[...T().querySelectorAll('a')].find(a=>a.offsetParent&&/filter/i.test(a.innerHTML)).click();if(!await until(()=>hd().length>1,8000))throw new Error('the filter row did not open')}
+  {const f=hd()[1].cells[H().indexOf('CertificateName')].querySelector('input'),c=cnt();if(f.value!=='-DAC'){f.focus();f.value='-DAC';['input','change'].forEach(e=>f.dispatchEvent(new Event(e,{bubbles:true})));await until(()=>cnt()!==c,20000)}}
+  const goal=L.filter(x=>x.ActualFinishDate).length;
+  if(cnt()>goal+60){const c=cnt(),a=[...hd()[1].cells[H().indexOf('ActualFinishDate')].querySelectorAll('a')].pop();a.click();
+   const ap=await until(()=>vis('button,a',/^apply$/i).find(b=>{let m=b;while(m&&!/Select All/.test(m.innerText))m=m.parentElement;return m&&m.tagName!=='BODY'}),15000);if(!ap)throw new Error('the date filter did not open');
+   let m=ap;while(!/Select All/.test(m.innerText))m=m.parentElement;const s2=[...m.querySelectorAll('*')].find(e=>e.scrollHeight>e.clientHeight+40&&e.clientHeight>200);if(s2){s2.scrollTop=s2.scrollHeight;await W(1200)}
+   const bl=[...m.querySelectorAll('tr')].find(t=>t.querySelector('input')&&/^\(?blanks?\)?$/i.test(t.innerText.trim()));if(bl&&bl.querySelector('input').checked){bl.querySelector('input').click();await W(700)}ap.click();await until(()=>cnt()!==c,20000)}
+  res.in_table=cnt();
+  /* PMS remembers the first handler it calls, so one hand-over function stays in place. Everything = PMS saves its own ZIP; a few = saved under our name */
+  let got=null;const big=o.all||want.size>o.few;
+  if(!window.__bb1dh){const a=window.B_DownloadFile,b=window.B_DownloadFile_NewWindown;window.B_DownloadFile=k=>window.__bb1h?window.__bb1h(k,a):a(k);window.B_DownloadFile_NewWindown=k=>window.__bb1h?window.__bb1h(k,b):b(k);window.__bb1dh=true}
+  window.__bb1h=async(k,orig)=>{if(big){orig(k);got='pms';return}try{const f=await(window.__origFetch||fetch)('api/App/DownloadFile?downloadKey='+k);got=f.ok?await f.blob():new Error('HTTP '+f.status)}catch(e){got=e}};
+  const done=[];
+  if(big){T().querySelector('thead input[type=checkbox]').click();if(!await until(()=>num()>=cnt(),20000))throw new Error('could not select all rows');done.push(...want.keys())}
+  else for(let y=0,e=0;want.size>done.length;){sc().scrollTop=y;let s='';for(let i=0;i<20;i++){await W(120);const a=rows().map(key).join();if(rows().length&&a===s&&i>1)break;s=a}
+   for(const t of rows()){const k=key(t),i=t.querySelector('input');if(!want.has(k)||done.includes(k)||!i)continue;const n=num();i.click();if(!await until(()=>num()===n+1,8000,60))throw new Error('could not tick '+k);done.push(k);say(`ticked ${done.length} of ${n0}`)}
+   if(y+sc().clientHeight>=sc().scrollHeight-4){if(++e>1)break}else e=0;y=Math.min(y+Math.max(200,sc().clientHeight-130),sc().scrollHeight-sc().clientHeight)}
+  if(!done.length)throw new Error('none of the new certificates is in the table');
+  {const t0=Date.now(),iv=setInterval(()=>say(`PMS is packing ${done.length} certificates... ${Math.round((Date.now()-t0)/1000)} s. Keep this tab open`),1000);try{vis('button,a',/^download file uploaded$/i)[0].click();await until(()=>got,2400000,500)}finally{clearInterval(iv)}}
+  if(!got||got instanceof Error)throw new Error('PMS gave no file: '+(got?got.message:'no answer. Reload the page (F5) and click again'));
+  if(got!=='pms'){const nm=`BB1 PMS certificates ${ts}${/zip/.test(got.type)?'.zip':' '+done[0].replace('|','_')+'.pdf'}`;save(got,nm);res.zips.push([nm,done.length,got.size])}else res.zips.push(['Certificate_Uploaded_BB_<date>.zip (PMS name)',done.length,null]);
+  done.forEach(k=>{old[k]=want.get(k);want.delete(k)});localStorage.setItem('BB1_CERTS',JSON.stringify(old));const saved=done.length;
   res.not_found=[...want.keys()];say(`finished: ${saved} certificates in ${res.zips.length} file(s)${want.size?`, ${want.size} not found in the table`:''}. See your download folder.`);return res
  }catch(e){say('stopped: '+e.message+'. Click the bookmark again to go on with the rest.');return{error:e.message}}
  finally{window.__bb1h=null;window.__bb1cr=false}}
