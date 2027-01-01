@@ -69,7 +69,7 @@ def _iso(s):
     return ''
 
 
-def gscc(db_path):
+def gscc(db_path, certs=None, live=None):
     """CC-DAC status per subsystem + discipline from the newest CCDAC-Walkdown 'Dossier Submission Register' snapshot."""
     z = zipfile.ZipFile(io.BytesIO(unseal_bytes(db_path)))
     names = [n for n in z.namelist() if re.search(r'CCDAC-Walkdown/(\d{8})/Dossier Submission Register\.csv$', n.replace('\\', '/'))]
@@ -91,12 +91,24 @@ def gscc(db_path):
         if not re.fullmatch(r'\d{1,2}\.\d{1,2}', s): continue
         a, b = s.split('.'); s = f'{int(a):02d}.{b.ljust(2, "0")}'
         out.append([s, g(r, sd), g(r, wd), g(r, cs), _iso(g(r, ac)), _iso(g(r, wdd)) or _iso(g(r, fc))])
+    pc = {}; c0 = ix('PC Dossier Status')   # PC-DAC status and date of the same sheet (user 01-Jan-27)
+    if c0 is not None:
+        pd_ = ix('Actual Finish Date', c0)
+        for r in rows[hi + 1:]:
+            m = re.fullmatch(r'(\d{1,2})\.(\d{1,2})', g(r, 0))
+            if m and g(r, c0): pc[f"PC|CPPT-{int(m[1]):02d}-{m[2].ljust(2, '0')}|{g(r, sd)}"] = (g(r, c0), _iso(g(r, pd_)))
     print('database: CC-DAC status of', len(out), 'rows from the', day, 'Google Sheet snapshot')
     sg = [r for r in out if re.search(r'Completed|Partial', r[3], re.I)]; nd = sum(1 for r in sg if r[4])
     if len(sg) > 50 and nd < len(sg) / 2:   # 30-Dec-26: the 07:15 copy caught the sheet while most dates were missing
         print('::warning::CC-DAC Google Sheet snapshot looks incomplete: only', nd, 'of', len(sg), 'signed rows have an Actual Finish Date - plan dates not taken from it, take a new snapshot')
         out = [r[:5] for r in out]
-    return {'date': day, 'rows': out}
+    res = {'date': day, 'rows': out}
+    if certs:   # signed certificate scans win over the sheet (tools/certs.py)
+        import certs as CE
+        pms = {c[0] + '|' + c[1]: str(c[3])[:10] for c in (live or {}).get('ct', []) if str(c[2]).endswith('PC-DAC') and c[3]}
+        res['pc'], res['conf'], res['cert'], n = CE.merge(certs, out, pc, pms); res['cat'] = certs['at'][:10]
+        print('certificates: register of', res['cat'], '-', n, 'CC-DAC and', sum(v[2] == 'scan' for v in res['pc'].values()), 'PC-DAC from scans,', len(res['cert']), 'partial,', len(res['conf']), 'differences with the Google Sheet')
+    return res
 
 
 def _span(html, marker):
@@ -251,7 +263,9 @@ def site(sealed, live_path, loader, out, db_path='-', tpl_path=None):
             print('::warning::LQP module not updated:', type(e).__name__)
     if db_path not in ('-', '') and os.path.exists(db_path) and '/*__GSCC__*/null' in html:
         try:
-            g = gscc(db_path)
+            cf = os.path.join(b_, 'certs.sealed'); lv = None
+            if os.path.exists(cf) and live_path != '-' and os.path.exists(live_path): lv = json.loads(unseal(live_path) if live_path.endswith('.sealed') else open(live_path, encoding='utf8').read())
+            g = gscc(db_path, json.loads(unseal(cf)) if os.path.exists(cf) else None, lv)
             if g: html = html.replace('/*__GSCC__*/null', json.dumps(g, ensure_ascii=False).replace('</', '<\\/'), 1)
         except Exception as e:   # a bad snapshot must not stop the page
             print('::warning::CC-DAC Google Sheet status not added:', type(e).__name__, e)

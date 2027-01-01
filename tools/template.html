@@ -72,6 +72,8 @@ table{border-collapse:collapse;width:100%}th,td{padding:7px 8px;border-bottom:1p
 th{background:#f4f6f8;font-weight:600;font-size:12px;position:sticky;top:0;z-index:1}
 td.n,th.n{text-align:right}td.c,th.c{text-align:center;white-space:nowrap}tr.tot td{font-weight:700;background:#f4f6f8}
 .hl{color:var(--teal)}.scroll{max-height:520px;overflow:auto;border:1px solid var(--line)}
+.nwd{display:inline-block;background:#f59e0b;color:#000;font-weight:600;font-size:11px;padding:2px 7px;white-space:nowrap}
+.certl{margin:0 0 8px;font-size:12px;color:#44505d}
 .pill{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;white-space:nowrap}
 .p-Completed{background:#d8f0df;color:#1d7a3a}.p-Delay{background:#fbdcd9;color:#b3261e}.p-In.progress,.p-In{background:#dcecf7;color:#1f5f8f}
 .p-Not{background:#fff3c8;color:#7f6000}.p-No{background:#fde3cf;color:#a85010}.p-Partial{background:#fde3cf;color:#a85010}
@@ -340,6 +342,7 @@ const EDTYPES={ftp_start:{kind:'date',key:r=>'fs|'+r.no,extra:r=>({ftp:r.no})},f
  cc_pic:{kind:'text1',pen:1,key:r=>'cp|'+r.sub+'|'+r.disc,extra:r=>({sub:r.sub,disc:r.disc})},
  cc_plan:{kind:'date',pen:1,key:r=>'cpl|'+r.sub+'|'+r.disc,extra:r=>({sub:r.sub,disc:r.disc})},
  cc_remark:{kind:'concern',pen:1,part:'remark_man',auto:'remark_auto',key:r=>'crm|'+r.sub+'|'+r.disc,extra:r=>({sub:r.sub,disc:r.disc})},
+ cert_dec:{kind:'concern',pen:1,key:r=>'cd|'+r.no,extra:r=>({ftp:r.no})},
  ftp_cons:{kind:'concern',pen:1,key:r=>'fcs|'+r.no,extra:r=>({ftp:r.no})}};
 function edIn(type,r,base){const T=EDTYPES[type];if(!T)return'';const id=T.key(r),e=ED[id];const ex=esc(JSON.stringify(T.extra(r)));
  if(T.kind==='date'){const b=(base||'').slice(0,10);return `<input type="date" class="ed${e&&!edDone(e)?' dirty':''}" data-id="${id}" data-type="${type}" data-base="${b}" data-extra="${ex}" value="${e?e.value:b}">`}
@@ -367,10 +370,11 @@ function cell(c,r,ri){const v=c.Field?r[c.Field]:'';const f=String(c.Format||'te
 const SUMH={packages:['PKG','Packages (subsystem + discipline)'],tot:['ITR-B total','All ITR-B'],rem:['ITR-B open','ITR-B still open'],pct:['ITR-B done %','ITR-B completed, % of total'],wk:['WK plan','ITR-B planned this week'],act:['WK actual','ITR-B done this week, backlog included'],nxt:['Next WK','ITR-B planned next week'],bl:['Backlog open','Backlog ITR-B still open'],bld:['Backlog done','Backlog ITR-B done this week']};
 function tableHTML(id,rows,o){const SH=id==='precom_sum'?SUMH:{},cols=CONFIG.columns.filter(c=>c.Table===id);if(!cols.length)return'<div class="small">No columns configured for '+esc(id)+'.</div>';
  const th=cols.map(c=>{const f=String(c.Format||'');const cls=/^num|^pct/.test(f)?'n':/date/.test(f)?'c':'';return `<th class="${cls}"${SH[c.Field]?` title="${esc(SH[c.Field][1])}"`:c.Width?` style="min-width:${c.Width}px"`:''}>${esc(SH[c.Field]?SH[c.Field][0]:c.Header)}</th>`}).join('');
+ const NW=rows.some(r=>r.nwd),nh=NW?'<th>Status</th>':'',nc=r=>NW?`<td>${r.nwd?`<span class="nwd">${NWT}</span>`:'Open'}</td>`:'';
  let tot='';if(o&&o.total){const tf=o.total.split(',').map(x=>x.trim());const T={};tf.forEach(f=>T[f]=rows.reduce((a,r)=>a+(+r[f]||0),0));
   if(o.total_pct){const[pf,tt,op]=o.total_pct.split(':');T[pf]=T[tt]?(T[tt]-T[op])/T[tt]:0}
   tot='<tr class="tot">'+cols.map((c,i)=>i===0?'<td>Total</td>':(c.Field in T?cell(c,T).replace('<td','<td'):'<td></td>')).join('')+'</tr>'}
- return `<table><tr>${th}</tr>${rows.map(r=>'<tr>'+cols.map(c=>cell(c,r)).join('')+'</tr>').join('')}${tot}</table>`}
+ return `<table><tr>${nh}${th}</tr>${rows.map(r=>'<tr>'+nc(r)+cols.map(c=>cell(c,r)).join('')+'</tr>').join('')}${tot}</table>`}
 
 
 /* ---------------- tile filter chips (Options: chips=field,field; chips_values=field:a|b; chips_default=field:a|b) ---------------- */
@@ -406,12 +410,14 @@ function pieCall(parts,total,W=470,H=270,dk){const DA=p=>dk?` data-drill="${esc(
  return s+`<circle cx="${c}" cy="${cy}" r="${r*0.52}" fill="#fff"/><text x="${c}" y="${cy+4}" text-anchor="middle" font-size="24" font-weight="700" fill="#1f2a37">${fmt(total)}</text><text x="${c}" y="${cy+20}" text-anchor="middle" font-size="10" fill="#8a95a0">ITR-B</text></svg>`}
 /* ---------------- pop-up (Options popup=dataset,dataset; key=rowfield>popupfield; popup_titles=a|b; popup_note=field) ---------------- */
 function parseGroups(s){return Object.fromEntries(String(s||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const[d,f,v]=x.split(':');return [d.trim(),{f:(f||'').trim(),v:String(v||'').split('|').map(y=>y.trim()).filter(Boolean)}]}))}
-function popSection(d,title,rs,G){if(!rs.length)return `<h4>${esc(title)} (0)</h4><div class="small">None.</div>`;
+function popSection(d,title,rs,G,row){const nw=nwdRows(d,row),no=rs.length;if(nw.length){rs=rs.concat(nw);const t=` <span class="nwd">${nw.length} ${NWT}</span>`,g=G&&nw.some(r=>G.v.length&&!G.v.includes(r[G.f]))?{f:G.f,v:[...new Set(G.v.concat(nw.map(r=>r[G.f]||'Other')))]}:G;nw.forEach(r=>{if(G&&!r[G.f])r[G.f]='Other'});
+  return popSection(d,title,rs,g).replace(/\(\d+\)<\/h4>/,`(${no}${no?' open':''})${t}</h4>`)}
+ if(!rs.length)return `<h4>${esc(title)} (0)</h4><div class="small">None.</div>`;
  if(!G)return `<h4>${esc(title)} (${rs.length})</h4><div class="scroll">${tableHTML(d,rs)}</div>`;
- const vals=G.v.length?G.v:[...new Set(rs.map(r=>r[G.f]))];const cnt=v=>rs.filter(r=>r[G.f]===v).length;const shown=rs.filter(r=>vals.includes(r[G.f]));
+ const vals=G.v.length?G.v:[...new Set(rs.map(r=>r[G.f]))];const cnt=v=>rs.filter(r=>r[G.f]===v&&!r.nwd).length;const shown=rs.filter(r=>vals.includes(r[G.f]));
  let h=`<h4>${esc(title)} (${shown.length})</h4><div class="chips">${vals.map(v=>`<span class="chip${cnt(v)?' on':''}" style="cursor:default">${esc(v)}: ${cnt(v)}</span>`).join('')}</div>`;
- vals.forEach(v=>{const g=rs.filter(r=>r[G.f]===v);if(!g.length)return;const bc=['A','B','C'].map(c=>`${c} ${g.filter(r=>r.cat===c).length}`).join(' · ');
-  h+=`<h4 style="margin-top:10px;color:#1f2a37">${esc(v)} (${g.length} – ${bc})</h4><div class="scroll" style="max-height:340px">${tableHTML(d,g)}</div>`});return h}
+ vals.forEach(v=>{const g=rs.filter(r=>r[G.f]===v);if(!g.length)return;const go=g.filter(r=>!r.nwd),bc=['A','B','C'].map(c=>`${c} ${go.filter(r=>r.cat===c).length}`).join(' · ');
+  h+=`<h4 style="margin-top:10px;color:#1f2a37">${esc(v)} (${go.length} – ${bc})</h4><div class="scroll" style="max-height:340px">${tableHTML(d,g)}</div>`});return h}
 function openPopup(t,row){const o=opts(t.Options);const[kf,pf]=String(o.key||'').split('>').map(x=>x.trim());const ds=String(o.popup||'').split(',').map(x=>x.trim()).filter(Boolean);const tt=String(o.popup_titles||'').split('|');
  const pct0=v=>pct(v,0);let h=`<button class="x" onclick="closePopup()">✕</button><h2>${esc(row[t['Label field']])}</h2>`;
  h+=`<div class="meta">${row.state?`<span>Status ${pill(row.state)}</span>`:''}<span>Actual progress <b>${pct0(row[t['Series / Value']])}</b></span>${o.plan?`<span>Planned <b>${pct0(row[o.plan])}</b></span>`:''}${o.date?`<span>Tentative finish <b>${esc(dshow(row[o.date]))}</b></span>`:''}${row.n2c?`<span>${MOD==='LQP'?'Plan finish':'N02 finish'} <b>${esc(dshow(row.n2c))}</b></span>`:''}${row.pic?`<span>PIC <b>${esc(row.pic)}</b></span>`:''}</div>`;
@@ -549,8 +555,9 @@ document.addEventListener('click',ev=>{const td=ev.target.closest&&ev.target.clo
  const keys=String(g('key')||o.key||'sub+disc').split('+').map(x=>x.trim());const kp=keys.map(k=>k.includes('>')?k.split('>').map(y=>y.trim()):[k,k]);const note=g('popup_note');const ds=String(g('popup')||'').split(',').map(x=>x.trim()).filter(Boolean);const tt=String(g('popup_titles')||'').split('|');
  const grp=parseGroups(g('popup_group'));
  let h=`<button class="x" onclick="closePopup()">✕</button><h2>${esc(kp.map(k=>row[k[0]]).join(' '))} ${esc(row.desc||'')}</h2><div class="meta">${row.state?`<span>Status ${pill(row.state)}</span>`:''}${row.p!=null&&row.no?`<span>Progress <b>${pct(row.p)}</b></span>${row.n2p!=null?`<span>Planned <b>${pct(row.n2p)}</b></span>`:''}${row.tfin?`<span>Tentative finish <b>${esc(dshow(row.tfin))}</b></span>`:''}${row.pic?`<span>PIC <b>${esc(row.pic)}</b></span>`:''}`:''}${row.cc?`<span>CC-DAC ${pill(row.cc)}${ccSignTxt(row)?` <b>${esc(ccSignTxt(row))}</b>`:''}</span>`:''}${row.pcdac?`<span>PC-DAC ${pill(row.pcdac)}</span>`:''}${row.pcdac_note?`<span class="small">${esc(row.pcdac_note)}</span>`:''}${row.var&&!row.state?`<span>Status ${pill(row.var)}</span>`:''}${row.remark?`<span class="pre">${'pla' in row?ccRmk(row.remark):ann(row.remark)}</span>`:''}</div>${row.conc?`<div class="pre small" style="margin-bottom:6px">${ann(row.conc)}</div>`:''}`;
+ [...new Set(ds.filter(d=>NWDS[d]).map(m0))].forEach(s=>h+=certLine(s,row));
  if(note&&row[note])h+=`<h4>Remark / constraints</h4><div class="pre small">${ann(row[note])}</div>`;
- ds.forEach((d,i)=>{h+=popSection(d,tt[i]||d,(DATA[d]||[]).filter(x=>kp.every(k=>String(x[k[1]])===String(row[k[0]]))),grp[d])});
+ ds.forEach((d,i)=>{h+=popSection(d,tt[i]||d,(DATA[d]||[]).filter(x=>kp.every(k=>String(x[k[1]])===String(row[k[0]]))),grp[d],row)});
  $('#mbox').innerHTML=h;$('#modal').style.display='flex'});
 
 
@@ -654,6 +661,16 @@ function gsStatus(g){const cc=String(g.cc||'').trim(),wd=String(g.wd||'').trim()
  if(wd==='accepted'||wd==='accepted with comment')return'WD Done. DAC not yet signed.';if(wd==='reject'||wd==='rejected')return'WD rejected.';return'Not WD yet.'}
 /* Pre-Com CC-DAC status = Google Sheet snapshot (same source as the CC-DAC Plan page, user 25-Dec-26); keys without a sheet row keep the report value */
 const GSK={},GSD={};if(GSCC&&Array.isArray(GSCC.rows))GSCC.rows.forEach(a=>{const k='CPPT-'+String(a[0]).replace('.','-')+'|'+a[1],st=gsStatus({wd:a[2],cc:a[3]});GSK[k]=st;if(/Completed|Partial/.test(st)&&/^20(2[5-9])-\d\d-\d\d$/.test(a[4]||''))GSD[k]=a[4]});
+/* Certificate scans (user 01-Jan-27; tools/certs.py): status from the file name, date = PQPOC signature, scan before Google Sheet before PMS. GSCC.rows already hold the merged CC-DAC status.
+   NWD = ITR / punch a partial certificate does not accept (named on it, or completed more than 3 days after its signature) that are closed in PMS: still to be walked down, shown in the pop-ups only, never counted as open */
+const PCS=(GSCC&&GSCC.pc)||{},CERT=(GSCC&&GSCC.cert)||{};let NWD={};const NWT='Done. Not WD yet',cKey=r=>(/^CPPT-/.test(r.sub)?r.sub:'CPPT-'+String(r.sub).replace('.','-'))+'|'+r.disc;
+function nwdBuild(IT,PL){NWD={};const I={},OP=new Set(PL.map(x=>String(x.no).replace(/\D/g,'').replace(/^0+/,'')));IT.forEach(x=>{if(x.c){const k=(x.type.endsWith('-A')?'CC|':'PC|')+x.sub+'|'+x.disc;if(CERT[k])(I[k]=I[k]||[]).push(x)}});
+ Object.entries(CERT).forEach(([k,c])=>{const na=new Set((c.na||[]).map(a=>a.join('|'))),lim=new Date(Date.parse(c.d+'T00:00:00Z')+3*864e5).toISOString().slice(0,10);
+  NWD[k]={it:(I[k]||[]).filter(x=>na.has(x.tag+'|'+x.type)||x.c>lim).map(x=>({nwd:1,tag:x.tag,type:x.type,csdesc:CSD[x.type]||'',desc:x.td,subc:x.sc,plan:x.p})),
+   pl:(c.pl||[]).filter(a=>!OP.has(String(a[0]).replace(/\D/g,'').replace(/^0+/,''))).map(a=>({nwd:1,no:a[0],cat:a[1],tag:a[2],desc:a[3],by:a[4],phase:a[5],pcat:pcatJ(a[5])}))}})}
+const NWDS={cc_itra:['CC|','it'],pc_itra:['CC|','it'],cc_punch:['CC|','pl'],pc_punch:['CC|','pl'],pc_itrb:['PC|','it'],pc_pab:['PC|','pl']};
+const nwdRows=(d,r)=>{const m=MOD==='CPP'&&NWDS[d]&&r&&r.disc&&NWD[m0(d)+cKey(r)];return m?m[NWDS[d][1]]:[]},m0=d=>NWDS[d][0];
+const certLine=(st,r)=>{const c=MOD==='CPP'&&r&&r.disc&&CERT[st+cKey(r)];return c?`<div class="certl">${st==='CC|'?'CC':'PC'}-DAC partial certificate <b>${esc(c.f)}</b>, signed ${esc(dshow(c.d))}${c.note?'. Also on the certificate: <b>'+esc(c.note)+'</b>':''}</div>`:''};
 /* CC-DAC sign-off date for a pop-up (user 25-Dec-26): Google Sheet actual date, else the PMS CC-DAC certificate date */
 const ccSignTxt=r=>{if(!r||!r.cc||!r.disc)return'';const k=(/^CPPT-/.test(r.sub)?r.sub:'CPPT-'+String(r.sub).replace('.','-'))+'|'+r.disc;
  if(GSD[k])return'signed '+dshow(GSD[k]);const p=PMSCC&&PMSCC[k];return p?'signed '+dshow(p)+' (PMS)':''};
@@ -682,10 +699,10 @@ function ccRemarks(IT){if(!DATA||!Array.isArray(DATA.cc))return;ccPlanGS();
    r.band=/^(DAC|CSSC) Completed/.test(st)?'Completed':/^Partial/.test(st)?'Signed (partial)':!r.plan?'':r.plan<ws?'Backlog':r.plan<=we?'This week':r.plan<=ne?'Next week':'Later'}
   const ty=A[k]||{},rem=Object.keys(ty).sort().map(t=>ty[t]+' '+t).join(', '),pa=P[k]||0,closed=/Completed\.$/.test(st)&&!/Partial/.test(st);
   const parts=isPrio(r)?['Priority.',st]:[st];if(rem)parts.push('Remaining '+rem+'.');
-  if(/^Partial/.test(st)&&r.act&&DONE[k]){const n=DONE[k].filter(d=>d>r.act.slice(0,10)).length;if(n)parts.push('Completed '+n+' ITR-A.')}
+  const nw=NWD['CC|'+cKey(r)];if(nw){if(nw.it.length||nw.pl.length)parts.push([nw.it.length?nw.it.length+' ITR-A':'',nw.pl.length?nw.pl.length+' punch':''].filter(Boolean).join(' and ')+' done, not WD yet.')}else if(/^Partial/.test(st)&&r.act&&DONE[k]){const n=DONE[k].filter(d=>d>r.act.slice(0,10)).length;if(n)parts.push('Completed '+n+' ITR-A.')}
   if(pa)parts.push(pa+' Punch A to close.');
   {const pk='CPPT-'+String(r.sub).replace('.','-')+'|'+r.disc;if(PMSCC&&pk in PMSCC)parts.push(PMSCC[pk]?'PMS (CMS): CC-DAC signed '+dshow(PMSCC[pk])+'.':'PMS (CMS): CC-DAC not signed.')}
-  if(!closed){const wdDone=/^WD Done|^Partial/.test(st),ok=!rem&&!pa;parts.push(wdDone?(ok?'Ready for DAC signing.':'Not ready for DAC signing.'):(ok?'WD Ready.':'WD not Ready.'))}
+  if(!closed){/* partial certificate with items done but not walked down: the rest needs a walk-down first */const wdDone=/^WD Done/.test(st)||/^Partial/.test(st)&&!(nw&&(nw.it.length||nw.pl.length)),ok=!rem&&!pa;parts.push(wdDone?(ok?'Ready for DAC signing.':'Not ready for DAC signing.'):(ok?'WD Ready.':'WD not Ready.'))}
   r.remark_auto=parts.join(' ');r.cc_status=st.replace(/\.$/,'');
   r.remark=[r.remark_auto,r.remark_man].filter(Boolean).join('\n')});
  if(GSCC&&GSCC.date)DATA.meta.gscc=GSCC.date;
@@ -712,13 +729,13 @@ function applyLive(L){if(!L.module||L.module==='CPP')LASTLIVE=L;blUnsplit();
  const IA=grp(IT.filter(x=>x.type.endsWith('-A')),x=>kk(x.sub,x.disc)),IB=grp(IT.filter(x=>x.type.endsWith('-B')),x=>kk(x.sub,x.disc)),PK=grp(PL,x=>kk(x.sub,x.disc));
  const csd=t=>CSD[t]||'';
  /* Pre-Com rows: ITR-B (PTSCMC) total / open, PC-DAC status */
- const PCD={};CT.filter(c=>/PC-DAC$/.test(c.name)).forEach(c=>{const k=kk(c.sub,c.disc);if(!(k in PCD)||(c.a&&!PCD[k]))PCD[k]=c.a});
+ const PCD={};CT.filter(c=>/PC-DAC$/.test(c.name)).forEach(c=>{const k=kk(c.sub,c.disc);if(!(k in PCD)||(c.a&&!PCD[k]))PCD[k]=c.a});Object.entries(PCS).forEach(([k,v])=>{PCD[k]=v[1]||PCD[k]||''});nwdBuild(IT,PL);
  const dfmt=s=>s?dshow(s):'';
  DATA.precom.forEach(r=>{const k=kk(r.sub,r.disc),b=IB[k]||[],pl=PK[k]||[];const pt=b.filter(x=>x.sc==='PTSCMC');if(pt.length){r.tot=pt.length;r.rem=pt.filter(x=>!x.c).length}
   const op=b.filter(x=>!x.c).length,last=b.filter(x=>x.c).map(x=>x.c).sort().pop()||'',pa=pl.filter(x=>x.cat==='A').length,pb=pl.filter(x=>x.cat==='B').length;
-  let st;if(!(k in PCD))st='No PC-DAC';else if(!PCD[k])st=(op===0&&pa+pb===0)?'Ready':'Not signed';else st=(op===0&&(!last||last<=PCD[k])&&pa+pb===0)?'Full':'Partial';
+  let st;if(!(k in PCD))st='No PC-DAC';else if(!PCD[k])st=(op===0&&pa+pb===0)?'Ready':'Not signed';else st=PCS[k]?PCS[k][0]:(op===0&&(!last||last<=PCD[k])&&pa+pb===0)?'Full':'Partial';
   r.pcdac=st;r.pcdac_date=PCD[k]||'';const why=[];if(op)why.push(op+' ITR-B open');else if(PCD[k]&&last>PCD[k])why.push('last ITR-B completed after the PC-DAC date');if(pa)why.push(pa+' punch A open');if(pb)why.push(pb+' punch B open');
-  r.pcdac_note=(PCD[k]?'PC-DAC signed '+dfmt(PCD[k]):'PC-DAC not signed')+(why.length?' – '+why.join(', '):'')});
+  r.pcdac_note=(PCD[k]?'PC-DAC signed '+dfmt(PCD[k])+(PCS[k]?PCS[k][2]==='scan'?' (certificate)':' (Google Sheet)':' (PMS, no certificate scan)'):'PC-DAC not signed')+(why.length?' – '+why.join(', '):'')});
  const pck=new Set(DATA.precom.map(r=>kk(r.sub,r.disc)));(DATA.skyline||[]).forEach(t=>pck.add(kk(t.sub,t.disc)));
  DATA.pc_itra=IT.filter(x=>pck.has(kk(x.sub,x.disc))&&x.type.endsWith('-A')&&!x.c).map(x=>({sub:x.sub,disc:x.disc,tag:x.tag,type:x.type,csdesc:csd(x.type),desc:x.td,subc:x.sc}));
  DATA.pc_itrb=IT.filter(x=>pck.has(kk(x.sub,x.disc))&&x.type.endsWith('-B')&&!x.c).map(x=>({sub:x.sub,disc:x.disc,tag:x.tag,type:x.type,csdesc:csd(x.type),desc:x.td,subc:x.sc,plan:x.p}));
@@ -740,8 +757,9 @@ function applyLive(L){if(!L.module||L.module==='CPP')LASTLIVE=L;blUnsplit();
  DATA.ftp_punch=fp.sort((a,b)=>(a.ftp+PCATS.indexOf(a.pcat)+a.sub+a.disc+a.cat+a.no).localeCompare(b.ftp+PCATS.indexOf(b.pcat)+b.sub+b.disc+b.cat+b.no));
  /* Overall status + summary table */
  const K=DATA.kpi,PB=IT.filter(x=>x.type.endsWith('-B')&&x.sc==='PTSCMC');K.itrb_tot=PB.length;K.itrb_rem=PB.filter(x=>!x.c).length;K.itrb_pct=K.itrb_tot?(K.itrb_tot-K.itrb_rem)/K.itrb_tot:0;
- const pc=CT.filter(c=>/PC-DAC$/.test(c.name));K.pc_t=pc.length;K.pc_a=pc.filter(c=>c.a).length;K.pc_pct=K.pc_t?K.pc_a/K.pc_t:0;
- let pf=0,pp=0;pc.filter(c=>c.a).forEach(c=>{const k=kk(c.sub,c.disc),b=IB[k]||[];if(b.length&&b.every(x=>x.c&&x.c<=c.a))pf++;else pp++});K.pc_full=pf;K.pc_partial=pp;
+ const pc=CT.filter(c=>/PC-DAC$/.test(c.name)).map(c=>{const v=PCS[kk(c.sub,c.disc)];return v?Object.assign({},c,{a:v[1]||c.a}):c});K.pc_t=pc.length;K.pc_a=pc.filter(c=>c.a).length;K.pc_pct=K.pc_t?K.pc_a/K.pc_t:0;
+ /* one PC-DAC status for the card, the monitor and the skyline (user 01-Jan-27) */
+ const PST={};DATA.precom.forEach(r=>{PST[kk(r.sub,r.disc)]=r.pcdac});K.pc_full=pc.filter(c=>c.a&&PST[kk(c.sub,c.disc)]==='Full').length;K.pc_partial=K.pc_a-K.pc_full;
  for(const[n,key]of[['CSSC','cssc'],['RFC','rfc']]){const cs=CT.filter(c=>c.name===n);K[key+'_t']=cs.length;K[key+'_a']=cs.filter(c=>c.a).length;K[key+'_pct']=cs.length?K[key+'_a']/cs.length:0}
  K.punch_a=PL.filter(x=>x.cat==='A').length;
  (DATA.by_disc||[]).forEach(d=>{const x=PB.filter(y=>y.disc===d.disc);if(x.length){d.tot=x.length;d.rem=x.filter(y=>!y.c).length;d.pct=(d.tot-d.rem)/d.tot}});
@@ -793,11 +811,11 @@ function applyLive(L){if(!L.module||L.module==='CPP')LASTLIVE=L;blUnsplit();
    Object.entries(R.disc||{}).forEach(([g,X])=>{if(!X.cum.f_act||i<0)return;const fe=Object.entries(R.ftp_w).filter(([no])=>DG((R.ftp_disc||{})[no]||'')===g);fill(X.cum.f_act,no=>DG((R.ftp_disc||{})[no]||'')===g);const S2=fe.reduce((x,[,w])=>x+w,0)||1;
     X.cum.f_act[i]=Math.round(fe.reduce((x,[no,w])=>x+w*Math.min(1,mp[no]||0),0)/S2*1000*100)/100;for(let j=i+1;j<WK.length;j++)X.cum.f_act[j]=null})}}
  if(DATA.skyline){const BB=grp(IT.filter(x=>x.type.endsWith('-B')),x=>kk(x.sub,x.disc)),PO=grp(PL.filter(x=>x.cat==='A'||x.cat==='B'),x=>kk(x.sub,x.disc)),SG={};
-  CT.filter(c=>/PC-DAC$/.test(c.name)).forEach(c=>{const k=kk(c.sub,c.disc);if(!(k in SG)||(c.a&&!SG[k]))SG[k]=c.a||''});const cd=String(L.at).slice(0,10);
+  CT.filter(c=>/PC-DAC$/.test(c.name)).forEach(c=>{const k=kk(c.sub,c.disc);if(!(k in SG)||(c.a&&!SG[k]))SG[k]=c.a||''});Object.entries(PCS).forEach(([k,v])=>{SG[k]=v[1]||SG[k]||''});const cd=String(L.at).slice(0,10);
   DATA.skyline.forEach(t=>{const k=kk(t.sub,t.disc),b=BB[k];if(b){t.tot=b.length;t.done=b.filter(x=>x.c).length}const last=(b||[]).map(x=>x.c).filter(Boolean).sort().pop()||'';
    const po=PO[k]||[],ao=po.filter(x=>x.cat==='A').length,bo=po.filter(x=>x.cat==='B').length;t.at=t.at-t.ao+ao;t.bt=t.bt-t.bo+bo;t.ao=ao;t.bo=bo;if(k in SG)t.pcdac=SG[k]||'';
    const op=t.tot-t.done;t.late=t.pcdac?(b||[]).filter(x=>x.c&&x.c>t.pcdac).map(x=>`${x.tag} ${x.type} (${dshow(x.c)})`).slice(0,12):[];
-   t.st=t.pcdac?(op===0&&(!last||last<=t.pcdac)&&ao+bo===0?'Full':'Partial'):op===0&&ao+bo===0?'Ready for DAC':t.date&&t.date<cd?'Delay':'Not yet'})}
+   t.st=t.pcdac?(PST[k]==='Full'?'Full':'Partial'):op===0&&ao+bo===0?'Ready for DAC':t.date&&t.date<cd?'Delay':'Not yet'})}
  PMSCC={};CT.filter(c=>/CC-DAC$/.test(c.name)).forEach(c=>{const k=c.sub+'|'+c.disc;if(!(k in PMSCC)||c.a)PMSCC[k]=c.a||''});
  LASTIT=IT;ccRemarks(IT);applyLT(IT,PL,CT);
  DATA.meta.live=L.at;DATA.meta.live_counts=L.counts;
@@ -824,6 +842,10 @@ function ltLayout(){if(!LTGS||CONFIG._lt)return;CONFIG._lt=1;const C=CONFIG.colu
  {const c=CONFIG.cards.find(c=>String(c.Value).includes('{lt_t}'));if(c)c.Sub='completed / target<br>{lt_label}'}/* 0 / 3 = this week, 11 of 49 = overall (user 29-Dec-26) */
  const p=CONFIG.pages.find(x=>x.Id==='lt');if(p){p.Note='Progress, test dates and issues: Google Sheet "N2/He Leak Test Monitor" of '+dshow(LTGS.date)+'. Completed = 100 %, Partial = above 0 %, Delay = 0 % with the planned start passed. ITR-B sign-off, CC-DAC and punch: PMS. Click a Description or an Issues cell for the CC-DAC status, ITR-B, valves, vendor package and open punch list.';
   p.Options='popup=lt_dac,lt_itr,lt_valve,lt_vendor,lt_hand,lt_punch; key=tp; popup_titles=CC-DAC status by subsystem (Piping, Mechanical, Instrument)|Leak test ITR-B in PMS|Instrument valves – remaining issues|Vendor package issues|Construction handover|Open punch (PMS); popup_group=lt_punch:disc:Piping|Mechanical|Instrument'}}
+/* Certificate Check page (user 01-Jan-27): every difference between the certificate scans and the Google Sheet, to settle case by case; the decision is a comment like the others */
+if(GSCC&&GSCC.conf&&DATA){DATA.cert_conf=GSCC.conf;const i=CONFIG.pages.findIndex(p=>p.Id==='cc'),c=(h,f,fm,w,e)=>({Table:'cert',Header:h,Field:f,Format:fm||'text',Edit:e||null,Width:w||null,Show:'Y'});
+ CONFIG.pages.splice(i+1,0,{Id:'cert','Menu label':'Certificate Check',Icon:'',Dataset:'cert_conf',Options:'',Show:'Y',Note:'Certificate scans against the Google Sheet of '+dshow(GSCC.date.replace(/(\d{4})(\d\d)(\d\d)/,'$1-$2-$3'))+'. The dashboard uses the certificate (date = PQPOC signature). Without a scan it uses the Google Sheet, then PMS.'});
+ CONFIG.columns.push(...[c('Certificate','st','text',84),c('Subsystem','sub','text',84),c('Discipline','disc','text',100),c('Difference','kind','text',150),c('Google Sheet status','gs','text',140),c('Google Sheet date','gd','date',110),c('Certificate status','cs','pill',110),c('Signed by PQPOC','cd','date',110),c('Dashboard uses','use','text',130),c('Decision','dec','pre',220,'cert_dec'),c('Scan file','f','text',230)].map((x,i)=>Object.assign(x,{Order:i+1})))}
 function applyLT(IT,PL,CT){if(!LTGS||!Array.isArray(DATA.lt))return;ltLayout();
  const G={},H={};LTGS.rows.forEach(r=>G[r.tp]=r);LTGS.hand.forEach(h=>(H[h.tp]=H[h.tp]||[]).push(h));
  const today=LTGS.date,GR={};if(GSCC&&Array.isArray(GSCC.rows))GSCC.rows.forEach(a=>{GR['CPPT-'+String(a[0]).replace('.','-')+'|'+a[1]]=a});
@@ -1058,9 +1080,9 @@ function skyPop(r){const c=SKC[r.st]||SKST[4];const why=[];const op=r.tot-r.done
  let h=`<button class="x" onclick="closePopup()">✕</button><h2>${esc(r.code)} – ${esc(r.desc)}</h2><div class="meta"><span>PC-DAC <span class="pill" style="background:${c[2]};color:${c[1]};border:1px solid ${c[1]}">${esc(r.st)}</span></span>${r.pcdac?`<span>Signed <b>${esc(dshow(r.pcdac))}</b></span>`:''}<span>Pre-Com date <b>${esc(r.date?dshow(r.date):'–')}</b> (${esc(r.src)})</span><span>Week ending <b>${esc(r.week?dshow(r.week):'–')}</b></span>
   <span>ITR-B <b>${r.done}/${r.tot}</b> (${r.tot?Math.round(r.done/r.tot*1000)/10:0}%)</span><span>Punch A open <b>${r.ao}/${r.at}</b></span><span>Punch B open <b>${r.bo}/${r.bt}</b></span>${r.subc?`<span>Subcontractor <b>${esc(r.subc)}</b></span>`:''}</div>`;
  if(why.length&&r.st!=='Full')h+=`<div class="small" style="margin-bottom:6px"><b>${r.st==='Partial'?'Why partial':'Outstanding'}:</b> ${esc(why.join(' · '))}</div>`;
- if(r.conc)h+=`<h4>Pre-Com concern</h4><div class="pre small">${ann(r.conc)}</div>`;
- h+=popSection('pc_itrb','Open ITR-B',(DATA.pc_itrb||[]).filter(x=>x.sub===r.sub&&x.disc===r.disc));
- h+=popSection('pc_pab','Open punch A + B (all phases)',(DATA.pc_pab||[]).filter(x=>x.sub===r.sub&&x.disc===r.disc),{f:'cat',v:['A','B']});
+ h+=certLine('PC|',r);if(r.conc)h+=`<h4>Pre-Com concern</h4><div class="pre small">${ann(r.conc)}</div>`;
+ h+=popSection('pc_itrb','Open ITR-B',(DATA.pc_itrb||[]).filter(x=>x.sub===r.sub&&x.disc===r.disc),null,r);
+ h+=popSection('pc_pab','Open punch A + B (all phases)',(DATA.pc_pab||[]).filter(x=>x.sub===r.sub&&x.disc===r.disc),{f:'cat',v:['A','B']},r);
  $('#mbox').innerHTML=h;$('#modal').style.display='flex'}
 let DRILL=null;const PIED={};
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-allv]');if(!b)return;const id=b.dataset.pg,S=tsOf(id);S.allv=b.dataset.allv==='1';tsSave(id);rePage(id)});
@@ -1076,7 +1098,7 @@ function renderDash(){const L=CONFIG.tiles.map((t,i)=>[t,(DLAY[t.Id]||[50+i])[0]
  $('#v-dash').innerHTML=L.map(t=>{const w=(DLAY[t.Id]||[0,Math.max(1,Math.min(12,+t.Width||6))])[1];return String(t.Type)==='status'?`<div class="strip" style="grid-column:span 12" id="tb-${esc(t.Id)}"></div>`:`<div class="card w${w}" style="grid-column:span ${w}"><h3>${esc(t.Title)}</h3><div id="tb-${esc(t.Id)}"></div></div>`}).join('');drawTiles();LASTW=$('#main').clientWidth}
 function renderPages(){$('#pages').innerHTML=CONFIG.pages.map(p=>`<div id="v-${esc(p.Id)}" class="sec"><div class="card"><h3>${esc(p['Menu label'])}${opts(p.Options).undev?'':`<button class="btn ghost sm" data-xlpg="${esc(p.Id)}" title="Excel file with every column of this page and only the rows left by the current filters">Export to Excel</button>`}</h3>${p.Note?`<div class="note">${esc(p.Note)}</div>`:''}<div id="pb-${esc(p.Id)}">${opts(p.Options).undev?undevHTML(p['Menu label']):opts(p.Options).editable?hlHTML(p):opts(p.Options).skyline?skyHTML(p):pageHTML(p)}</div></div></div>`).join('');
  $$('.sec').forEach(s=>s.classList.toggle('on',s.id==='v-'+CUR))}
-function renderEdits(){const l=Object.values(ED);const lab={hl_table:'Highlights table',cc_plan:'CC-DAC current plan',cc_remark:'CC-DAC remark',ftp_cons:'FTP constraints',precom_concern:'Pre-Com concern',cc_actual:'CC-DAC actual date',cc_pqc:'CC-DAC PQC PIC',cc_pic:'CC-DAC PTSC/McP PIC',precom_remark:'Pre-Com remark',itrb_remark:'ITR-B remark',ftp_start:'FTP revised start',precom_start:'Pre-Com revised start',precom_completion:'Pre-Com revised finish',ftp_completion:'FTP revised completion',ftp_constraint:'FTP new constraint'};
+function renderEdits(){const l=Object.values(ED);const lab={hl_table:'Highlights table',cc_plan:'CC-DAC current plan',cc_remark:'CC-DAC remark',ftp_cons:'FTP constraints',cert_dec:'Certificate check',precom_concern:'Pre-Com concern',cc_actual:'CC-DAC actual date',cc_pqc:'CC-DAC PQC PIC',cc_pic:'CC-DAC PTSC/McP PIC',precom_remark:'Pre-Com remark',itrb_remark:'ITR-B remark',ftp_start:'FTP revised start',precom_start:'Pre-Com revised start',precom_completion:'Pre-Com revised finish',ftp_completion:'FTP revised completion',ftp_constraint:'FTP new constraint'};
  const te=$('#te');if(!te)return;te.innerHTML=l.length?`<table><tr><th>Type</th><th>Item</th><th>Value</th><th>Edited</th><th>Status</th><th></th></tr>`+l.map(e=>`<tr><td>${lab[e.type]||esc(e.type)}</td><td>${esc(e.ftp||((e.sub||'')+' '+(e.disc||'')+(e.tag?' '+e.tag:'')))}</td><td class="pre">${e.type==='hl_table'?`${e.value.rows.length} rows, ${e.value.cols.length} extra columns, ${e.value.deleted.length} deleted`:esc(/start|completion|actual|plan/.test(e.type)?dshow(e.value):e.value)}</td><td class="small">${new Date(e.at).toLocaleString('en-GB')}</td><td>${edDone(e)?'<span class="pill p-Full">Embedded</span>':'<span class="pill p-Partial">Pending</span>'}</td><td><button class="btn ghost sm" data-del="${esc(e.id)}">Remove</button></td></tr>`).join('')+'</table>':'<div class="small">No edits.</div>'}
 
 /* ---------------- edits ---------------- */
@@ -1111,7 +1133,7 @@ $('#uname').value=localStorage.getItem('bb1dash-name')||'';$('#uname').onchange=
 
 /* ---------------- shell ---------------- */
 let CUR='dash';
-const ICO={"dash": "<rect x=\"2\" y=\"2\" width=\"5\" height=\"5\"/><rect x=\"9\" y=\"2\" width=\"5\" height=\"5\"/><rect x=\"2\" y=\"9\" width=\"5\" height=\"5\"/><rect x=\"9\" y=\"9\" width=\"5\" height=\"5\"/>", "precom": "<path d=\"M3 2h10v12H3z\"/><path d=\"M5.5 6l1 1 2-2M5.5 10.5l1 1 2-2M10.5 6.5h.5M10.5 11h.5\"/>", "sky": "<path d=\"M2 14h12M3 14V9h3v5M6.5 14V5h3v9M10 14V2h3v12\"/>", "ftp": "<path d=\"M4 14V2M4 3h8l-2 3 2 3H4\"/>", "cc": "<circle cx=\"8\" cy=\"8\" r=\"6\"/><path d=\"M5.3 8.2l2 2 3.6-4\"/>", "lt": "<path d=\"M8 2c2.6 3.2 4 5.3 4 7.4A4 4 0 0 1 8 13.6a4 4 0 0 1-4-4.2C4 7.3 5.4 5.2 8 2z\"/>", "vm": "<circle cx=\"8\" cy=\"5\" r=\"2.6\"/><path d=\"M3 14c.4-3 2.300-4.500 5-4.500s4.600 1.500 5 4.500\"/>", "hl": "<path d=\"M8 2l6 11H2z\"/><path d=\"M8 6.500v3M8 11.200v.1\"/>", "edits": "<path d=\"M3 13l.7-3L11 2.700l2.300 2.300L6 12.300z\"/>"},icon=k=>ICO[k]?`<svg viewBox="0 0 16 16" aria-hidden="true">${ICO[k]}</svg>`:'';
+const ICO={"dash": "<rect x=\"2\" y=\"2\" width=\"5\" height=\"5\"/><rect x=\"9\" y=\"2\" width=\"5\" height=\"5\"/><rect x=\"2\" y=\"9\" width=\"5\" height=\"5\"/><rect x=\"9\" y=\"9\" width=\"5\" height=\"5\"/>", "precom": "<path d=\"M3 2h10v12H3z\"/><path d=\"M5.5 6l1 1 2-2M5.5 10.5l1 1 2-2M10.5 6.5h.5M10.5 11h.5\"/>", "sky": "<path d=\"M2 14h12M3 14V9h3v5M6.5 14V5h3v9M10 14V2h3v12\"/>", "ftp": "<path d=\"M4 14V2M4 3h8l-2 3 2 3H4\"/>", "cc": "<circle cx=\"8\" cy=\"8\" r=\"6\"/><path d=\"M5.3 8.2l2 2 3.6-4\"/>", "lt": "<path d=\"M8 2c2.6 3.2 4 5.3 4 7.4A4 4 0 0 1 8 13.6a4 4 0 0 1-4-4.2C4 7.3 5.4 5.2 8 2z\"/>", "vm": "<circle cx=\"8\" cy=\"5\" r=\"2.6\"/><path d=\"M3 14c.4-3 2.300-4.500 5-4.500s4.600 1.500 5 4.500\"/>", "hl": "<path d=\"M8 2l6 11H2z\"/><path d=\"M8 6.500v3M8 11.200v.1\"/>", "cert": "<path d=\"M3 2h7l3 3v9H3z\"/><path d=\"M5.5 9l1.700 1.700L10.500 7\"/>", "edits": "<path d=\"M3 13l.7-3L11 2.700l2.300 2.300L6 12.300z\"/>"},icon=k=>ICO[k]?`<svg viewBox="0 0 16 16" aria-hidden="true">${ICO[k]}</svg>`:'';
 function buildSide(){$('#side').innerHTML=`<div class="logo"><img src="${LOGO}" alt="PTSC M&amp;C"></div><a data-go="dash" class="on">${icon("dash")}Dashboard</a>`+CONFIG.pages.map(p=>`<a data-go="${esc(p.Id)}">${icon(p.Id)||esc(p.Icon||'•')}${esc(p['Menu label'])}${opts(p.Options).undev?' <span class="ud">soon</span>':''}</a>`).join('')
  +`<div class="sep"></div><a data-go="edits">${icon("edits")}My edits <span class="cnt" id="ecnt">0</span></a><div class="foot">Source: ${esc(DATA.meta.source)}<br>Week ${dshow(DATA.meta.ws)} – ${dshow(DATA.meta.we)}</div>`;$$('#side a').forEach(a=>a.onclick=()=>go(a.dataset.go))}
 buildSide();
@@ -1154,7 +1176,7 @@ const REVT={ftp_start:1,ftp_completion:1,precom_start:1,precom_completion:1};
 if(DATA&&DATA.meta&&DATA.meta.rev_at)Object.entries(DATA.meta.rev_at).forEach(([id,at])=>{if(ED[id]&&String(ED[id].at)<at){delete ED[id];try{localStorage.setItem(KEY,JSON.stringify(ED))}catch(e){}}});
 /* shared edits (user 25-Dec-26): saved edits published with the dashboard, so every browser shows them; an edit typed later in this browser wins.
    Once the weekly report cut-off reaches the edit day the report holds them (dashin.py): dates are then taken from the report, and of a comment only lines missing in the report are added, so no comment can disappear */
-const SHTXT={itrb_remark:1,precom_concern:1,precom_remark:1,cc_remark:1,ftp_cons:1,ftp_constraint:1};
+const SHTXT={itrb_remark:1,precom_concern:1,precom_remark:1,cc_remark:1,ftp_cons:1,ftp_constraint:1,cert_dec:1};
 const SHE={};if(SHEDIT&&Array.isArray(SHEDIT.edits)&&DATA&&DATA.meta)SHEDIT.edits.forEach(e=>{const d=new Date(new Date(e.at).getTime()+7*3600e3).toISOString().slice(0,10),late=String(DATA.meta.cutoff)>=d;if(late&&!SHTXT[e.type])return;SHE[e.id]=Object.assign({},e,{saved:e.value,saved_by:e.by,shared:1,late})});
 const addLines=(old,val)=>{const o=String(old||'').trim(),L=String(val||'').split('\n').filter(x=>x.trim()&&!o.includes(x.trim()));return [o,...L].filter(Boolean).join('\n')};
 const effEd=()=>{const m=Object.assign({},SHE);Object.values(ED).forEach(e=>{const s=m[e.id];if(e.saved==null&&s&&String(s.at)>=String(e.at))return;if(e.saved==null||!s||String(e.at)>=String(s.at))if(e.saved!=null)m[e.id]=e});return Object.values(m)};
@@ -1172,7 +1194,7 @@ async function synKey(k){if(!SYNC||!SYNC.w)return;const km=await crypto.subtle.i
 /* looking up and loading: up to 4 tries (one lost call must not turn the status red, user 01-Jan-27); saving: one try, so a batch is never written twice */
 async function synCall(o){if(o.op==='save')return synTry(o,60000);for(let i=0;;i++)try{return await synTry(o,i?30000:15000)}catch(e){if(i>2||e.fin){SYN.ok=false;SYN.why=e.message;synSt();throw e}SYN.wait=true;synSt();await new Promise(r=>setTimeout(r,[1000,3000,6000][i]))}finally{SYN.wait=false}}
 async function synTry(o,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(SYNC.u,{method:'POST',body:JSON.stringify(o),credentials:'omit',cache:'no-store',redirect:'follow',signal:c.signal});if(!r.ok)throw new Error('the comment data answered '+r.status);let j;try{j=await r.json()}catch(x){throw new Error('the comment data gave no valid answer')}if(j.error)throw Object.assign(new Error(j.error==='not allowed'?'the comment data refused the key':j.error),{fin:j.error==='not allowed'});SYN.ok=true;SYN.t=Date.now();return j}catch(e){throw e.name==='AbortError'?new Error('no answer in time'):e instanceof TypeError?new Error(navigator.onLine?'script.google.com can not be reached from this network or browser':'this device is offline'):e}finally{clearTimeout(t)}}
-const SYT={precom_concern:1,cc_remark:1,ftp_cons:1};
+const SYT={precom_concern:1,cc_remark:1,ftp_cons:1,cert_dec:1};
 function synApply(rows){let n=0,loc=false;for(const e of rows){if(!e||!e.id||!e.at)continue;
   if(!SHTXT[e.type]&&String(DATA.meta.cutoff)>=new Date(new Date(e.at).getTime()+7*3600e3).toISOString().slice(0,10))continue;const s=SHE[e.id];if(s&&String(s.at)>=String(e.at))continue;
   const m=ED[e.id];if(m){if(edDone(m)&&(m.sy===m.at||String(e.at)>=String(m.at)&&!SYT[e.type])){delete ED[e.id];loc=true}else if(SYT[e.type]&&m.value!==e.value){const d=edDone(m),v=addLines(e.value,m.value);if(m.rb!=null)m.rb=e.value;m.value=v;if(d)m.saved=v;m.at=new Date().toISOString();delete m.sy;loc=true}}
@@ -1194,7 +1216,7 @@ function synTick(){if(document.hidden||!SYNC||SYN.busy||SYN.wait)return;synShow(
 const edDone=e=>!!e&&e.saved!=null&&JSON.stringify(e.saved)===JSON.stringify(e.value);
 let LASTIT=null;
 const EMB={cc_plan:['cc','plan'],cc_actual:['cc','act'],cc_pqc:['cc','pqc'],cc_pic:['cc','pic'],cc_remark:['cc','remark_man'],
- precom_concern:['precom','conc'],precom_remark:['precom','conc','add'],ftp_cons:['ftp','cons'],ftp_constraint:['ftp','cons','add']};
+ cert_dec:['cert_conf','dec'],precom_concern:['precom','conc'],precom_remark:['precom','conc','add'],ftp_cons:['ftp','cons'],ftp_constraint:['ftp','cons','add']};
 function applyEd(){if(!DATA||MOD!=='CPP')return;/* CPP only: LQP CC-DAC comes from PMS, not from the CPP Google Sheet (25-Dec-26) */const touched=new Set();
  Object.values(EMB).forEach(([ds,f])=>{(DATA[ds]||[]).forEach(r=>{if(r._eo&&f in r._eo){r[f]=r._eo[f];delete r._eo[f]}})});
  (DATA.skyline||[]).forEach(t=>{if(t._eo&&'conc' in t._eo){t.conc=t._eo.conc;delete t._eo.conc}});
@@ -1361,7 +1383,7 @@ let MOD='CPP';const MODS={};
 function undevHTML(name){return `<div class="undev"><div class="i">🛠</div><b>${esc(name||'This part')}</b> – under development for LQP.<div class="small">This part is not built for LQP yet – it is on the LQP track list.</div></div>`}
 function lqpConfig(){const C=JSON.parse(JSON.stringify(MODS.CPP.config)),P=LQPDATA.cfg;C.theme=Object.assign({},C.theme,{title:P.title});
  C.tiles=P.tiles.map((t,i)=>{const b=t.base?MODS.CPP.config.tiles.find(x=>x.Id===t.base):null;const q=Object.assign({},b||{Show:'Y'},t,{Order:i+1});if(t.optdel)q.Options=String(q.Options||'').split(';').filter(x=>!x.trim().startsWith(t.optdel+'=')).join(';');return q});
- C.cards=P.cards;C.pages=C.pages.filter(p=>!(P.pages[p.Id]||{}).hide).map(p=>{const x=P.pages[p.Id]||{};const q=Object.assign({},p);if(x.undev){q.Options='undev=1';q.Note=''}if(x.readonly)q.Options='';if(x.Note)q.Note=x.Note;return q});
+ C.cards=P.cards;C.pages=C.pages.filter(p=>p.Id!=='cert'&&!(P.pages[p.Id]||{}).hide).map(p=>{const x=P.pages[p.Id]||{};const q=Object.assign({},p);if(x.undev){q.Options='undev=1';q.Note=''}if(x.readonly)q.Options='';if(x.Note)q.Note=x.Note;return q});
  const DROP=new Set(P.drop||[]);C.columns=C.columns.filter(c=>!DROP.has(c.Table+'.'+c.Field)).map(c=>{const h=P.headers[c.Table+'.'+c.Field];return h?Object.assign({},c,{Header:h}):c});
  /* LQP dates are read from the Google Sheet, so they show as plain dates, not as input boxes */
  C.columns.forEach(c=>{if(['precom','ftp'].includes(c.Table)&&['rvs','rvc'].includes(c.Field))Object.assign(c,{Edit:null,Format:'date_blue'})});
