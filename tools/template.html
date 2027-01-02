@@ -684,7 +684,7 @@ const PCS=(GSCC&&GSCC.pc)||{},CERT=(GSCC&&GSCC.cert)||{};let NWD={};const NWT='D
 function nwdBuild(IT,PL){NWD={};const I={},OP=new Set(PL.map(x=>String(x.no).replace(/\D/g,'').replace(/^0+/,'')));IT.forEach(x=>{if(x.c){const k=(x.type.endsWith('-A')?'CC|':'PC|')+x.sub+'|'+x.disc;if(CERT[k])(I[k]=I[k]||[]).push(x)}});
  Object.entries(CERT).forEach(([k,c])=>{const na=new Set((c.na||[]).map(a=>a.join('|'))),lim=c.d;
   NWD[k]={it:(I[k]||[]).filter(x=>na.has(x.tag+'|'+x.type)||x.c>lim).map(x=>({nwd:1,cdate:x.c,tag:x.tag,type:x.type,csdesc:CSD[x.type]||'',desc:x.td,subc:x.sc,plan:x.p})),
-   pl:(c.pl||[]).filter(a=>!OP.has(String(a[0]).replace(/\D/g,'').replace(/^0+/,''))).map(a=>({nwd:1,no:a[0],cat:a[1],tag:a[2],desc:a[3],by:a[4],phase:a[5],pcat:pcatJ(a[5])}))}})}
+   pl:[]/* punch is only Open or Closed, never "Not WD yet" (user 02-Jan-27) */}})}
 /* Pop-ups list every item, finished ones marked "Closed" in green (user 02-Jan-27). DATA keeps only the open items (counts and KPIs do not change); the closed ones are looked up when a pop-up opens:
    DATA.cls_it = completed ITR [sub,disc,tag,type,desc,subcontractor,date], DATA.cls_pl = closed punch [sub,no,tag,cat,desc,by,disc,phase,date] */
 const CLI=c=>x=>x[3].endsWith(c),CLS={cc_itra:['it',CLI('-A')],pc_itra:['it',CLI('-A')],pc_itrb:['it',CLI('-B')],cc_punch:['pl',x=>x.cat==='A'],pc_punch:['pl',x=>x.pcat==='MDR punch'||x.pcat==='Construction punch'],pc_pab:['pl',x=>x.cat==='A'||x.cat==='B'],ftp_punch:['pl',()=>true],lt_punch:['pl',()=>true]};
