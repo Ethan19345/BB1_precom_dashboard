@@ -1084,11 +1084,13 @@ function skyHTML(p){const all=DATA.skyline||[];if(!all.length)return '<div class
 let SKZ=null,SKFS=false;
 /* full screen (user 28-Dec-26): the whole skyline card with its filters covers the page; the browser goes full screen too where it can. Esc or the button leaves */
 function skyFull(on){const z=document.getElementById('skyz'),c=z&&z.closest('.card');if(!c||on===SKFS)return;SKFS=on;c.classList.toggle('skfs',on);document.body.classList.toggle('skfson',on);
- try{if(on&&!document.fullscreenElement){const r=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>{})}else if(!on&&document.fullscreenElement){const r=document.exitFullscreen();if(r&&r.catch)r.catch(()=>{})}}catch(e){}
+ try{if(on&&!document.fullscreenElement){const r=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(r&&r.then)r.then(()=>{const k=navigator.keyboard;if(SKFS&&k&&k.lock)return k.lock(['Escape'])}).catch(()=>{})}else if(!on&&document.fullscreenElement){const k=navigator.keyboard;if(k&&k.unlock)k.unlock();const r=document.exitFullscreen();if(r&&r.catch)r.catch(()=>{})}}catch(e){}
  SKZ=null;skyRe();setTimeout(skyFit,250)}
 document.addEventListener('click',ev=>{if(ev.target.closest('#skfs'))skyFull(!SKFS)});
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)skyFull(false)});
-document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&SKFS&&getComputedStyle(document.getElementById('modal')).display==='none')skyFull(false)},true);
+/* Esc closes an open pop-up first, full screen only after that (user 02-Jan-27). Chrome / Edge: keyboard.lock gives Esc to the page; other browsers leave their full screen on Esc, then the skyline still covers the page */
+let SKESC=0;const popOn=()=>getComputedStyle(document.getElementById('modal')).display!=='none';
+document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)return;if(SKFS&&(popOn()||Date.now()-SKESC<800)){SKESC=0;closePopup();return}skyFull(false)});
+document.addEventListener('keydown',ev=>{if(ev.key!=='Escape'||!SKFS)return;if(popOn())SKESC=Date.now();else if(Date.now()-SKESC>300)skyFull(false)},true);
 function skyApply(){const z=document.getElementById('skyz');if(!z)return;const sz=z.querySelector('.skysz'),k=z.querySelector('.sky');if(!k)return;
  k.style.transform='none';const w=k.scrollWidth,h=k.scrollHeight;if(SKZ==null){const zw=z.clientWidth-4,zh=z.clientHeight-4;SKZ=Math.max(0.06,Math.min(1.5,zw/w,zh/h))}
  k.style.transform=`scale(${SKZ})`;sz.style.width=Math.ceil(w*SKZ)+'px';sz.style.height=Math.ceil(h*SKZ)+'px';const v=document.getElementById('skzv');if(v)v.textContent=Math.round(SKZ*100)+'%'}
