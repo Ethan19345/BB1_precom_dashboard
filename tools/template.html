@@ -414,14 +414,16 @@ function pieCall(parts,total,W=470,H=270,dk){const DA=p=>dk?` data-drill="${esc(
 function parseGroups(s){return Object.fromEntries(String(s||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const[d,f,v]=x.split(':');return [d.trim(),{f:(f||'').trim(),v:String(v||'').split('|').map(y=>y.trim()).filter(Boolean)}]}))}
 /* every pop-up opens with the open items only; "Show all data" adds the closed ones (user 02-Jan-27) */
 let PSEC={},PSN=0;
-function popSection(d,title,rs,G,row){if(!STATC.has(d))return popSec(d,title,rs,G);const id='p'+(++PSN),nw=nwdRows(d,row).map(r=>r.no&&!r.cdate?Object.assign({},r,{cdate:((DATA.cls_pl||[]).find(x=>String(x[1]).replace(/\D/g,'').replace(/^0+/,'')===String(r.no).replace(/\D/g,'').replace(/^0+/,''))||[])[8]||''}):r),cl=clsRows(d,row,nw).concat(rs.filter(r=>r.cl));
+function popSection(d,title,rs,G,row){if(!STATC.has(d))return popSec(d,title,rs,G);const id='p'+(++PSN),nw=nwdRows(d,row).map(r=>r.no&&!r.cdate?Object.assign({},r,{cdate:((DATA.cls_pl||[]).find(x=>String(x[1]).replace(/\D/g,'').replace(/^0+/,'')===String(r.no).replace(/\D/g,'').replace(/^0+/,''))||[])[8]||''}):r),cl=clsRows(d,row,nw).concat(rs.filter(r=>r.cl)).map(r=>noDac(d,r)?Object.assign({},r,{cl:0,nwd:1}):r);
  PSEC[id]={d,title:String(title).replace(/^(open|pending|remaining)\s+/i,'').replace(/^./,z=>z.toUpperCase()),op:rs.filter(r=>!r.cl),nw,cl,G};return `<div class="psec" data-ps="${id}" data-cl="${cl.length}">${popDraw(id,false)}</div>`}
+/* completed ITR of a package whose DAC has no sign-off date = "Done. Not WD yet" (user 02-Jan-27): CC-DAC for ITR-A, PC-DAC for ITR-B; hidden until "Show all data" like the closed ones. DATA.dac = {cc:{sub|disc:date},pc:{...}} */
+const noDac=(d,r)=>{const D=DATA.dac;if(!D||!r.type||!(d==='lt_itr'||CLS[d]&&CLS[d][0]==='it'))return false;return !(/-A$/.test(r.type)?D.cc:D.pc)[cKeyS(r.sub)+'|'+(r.disc||r.dsc)]},cKeyS=s=>/^[A-Z]/.test(s)?s:'CPPT-'+String(s).replace('.','-');
 function popDraw(id,all){const P=PSEC[id],cl=P.cl.slice().sort((a,b)=>String(b.cdate||'').localeCompare(String(a.cdate||''))),rs=P.op.concat(P.nw,all?cl:[]);let G=P.G;
  if(G){rs.forEach(r=>{if(!r[G.f])r[G.f]='Other'});if(G.v.length)G={f:G.f,v:[...new Set(G.v.concat(rs.map(r=>r[G.f])))]}}
- const sum=`(${P.op.length} open)${P.nw.length?` <span class="nwd">${P.nw.length} ${NWT}</span>`:''}${cl.length?` <span class="clo">${cl.length} Closed</span>`:''}`;
- return rs.length?popSec(P.d,P.title,rs,G,sum):`<h4>${esc(P.title)} ${sum}</h4><div class="small">${cl.length?'None open. Click "Show all data" to list the closed ones.':'None.'}</div>`}
-function popAllBtn(){const m=$('#mbox'),S=[...m.querySelectorAll('.psec')];if(!S.length||m.querySelector('#popAll')||!S.some(x=>+x.dataset.cl))return;const b=document.createElement('button');b.id='popAll';b.className='btn sm';b.style.cssText='margin:4px 0 2px';b.textContent='Show all data';b.title='List the closed items too, with their completion date in CMS';
- b.onclick=()=>{const all=b.dataset.on!=='1';b.dataset.on=all?'1':'';b.textContent=all?'Hide closed items':'Show all data';hideMenus();m.querySelectorAll('.psec').forEach(x=>{x.innerHTML=popDraw(x.dataset.ps,all)});popInit()};S[0].parentNode.insertBefore(b,S[0])}
+ const cn=cl.filter(r=>r.cl).length,nn=P.nw.length+cl.length-cn,sum=`(${P.op.length} open)${nn?` <span class="nwd">${nn} ${NWT}</span>`:''}${cn?` <span class="clo">${cn} Closed</span>`:''}`;
+ return rs.length?popSec(P.d,P.title,rs,G,sum):`<h4>${esc(P.title)} ${sum}</h4><div class="small">${cl.length?'None open. Click "Show all data" to list the completed ones.':'None.'}</div>`}
+function popAllBtn(){const m=$('#mbox'),S=[...m.querySelectorAll('.psec')];if(!S.length||m.querySelector('#popAll')||!S.some(x=>+x.dataset.cl))return;const b=document.createElement('button');b.id='popAll';b.className='btn sm';b.style.cssText='margin:4px 0 2px';b.textContent='Show all data';b.title='List the completed items too, with their completion date in CMS';
+ b.onclick=()=>{const all=b.dataset.on!=='1';b.dataset.on=all?'1':'';b.textContent=all?'Hide completed items':'Show all data';hideMenus();m.querySelectorAll('.psec').forEach(x=>{x.innerHTML=popDraw(x.dataset.ps,all)});popInit()};S[0].parentNode.insertBefore(b,S[0])}
 function popSec(d,title,rs,G,sum){const hd=n=>sum||`(${n})`;
  if(!rs.length)return `<h4>${esc(title)} (0)</h4><div class="small">None.</div>`;
  if(!G)return `<h4>${esc(title)} ${hd(rs.length)}</h4><div class="scroll">${tableHTML(d,rs)}</div>`;
@@ -842,6 +844,7 @@ function applyLive(L){if(!L.module||L.module==='CPP')LASTLIVE=L;blUnsplit();
    const op=t.tot-t.done;t.late=t.pcdac?(b||[]).filter(x=>x.c&&x.c>t.pcdac).map(x=>`${x.tag} ${x.type} (${dshow(x.c)})`).slice(0,12):[];
    t.st=t.pcdac?(PST[k]==='Full'?'Full':'Partial'):op===0&&ao+bo===0?'Ready for DAC':t.date&&t.date<cd?'Delay':'Not yet'})}
  PMSCC={};CT.filter(c=>/CC-DAC$/.test(c.name)).forEach(c=>{const k=c.sub+'|'+c.disc;if(!(k in PMSCC)||c.a)PMSCC[k]=c.a||''});
+ DATA.dac={cc:Object.assign({},...Object.entries(PMSCC).filter(x=>x[1]).map(([k,v])=>({[k]:v})),GSD),pc:{}};CT.filter(c=>/PC-DAC$/.test(c.name)&&c.a).forEach(c=>{DATA.dac.pc[c.sub+'|'+c.disc]=c.a});Object.entries(PCS).forEach(([k,v])=>{if(v[1])DATA.dac.pc[k]=v[1]});
  LASTIT=IT;ccRemarks(IT);applyLT(IT,PL,CT);
  DATA.meta.live=L.at;DATA.meta.live_counts=L.counts;
 }
@@ -896,7 +899,7 @@ function applyLT(IT,PL,CT){if(!LTGS||!Array.isArray(DATA.lt))return;ltLayout();
    if(!(k in CC)&&!a&&!pl.length)return;const st=a?gsStatus({wd:a[2],cc:a[3]}).replace(/\.$/,''):'Not in the sheet',sg=/Completed|Partial/.test(st);
    if(k in CC||a){const z=dc[d]=dc[d]||[0,0];z[1]++;if(sg)z[0]++}
    const n=c=>pl.filter(x=>x.cat===c).length;T.lt_dac.push({tp:r.tp,sub:s,disc:d,gs:st,act:sg&&a?a[4]:'',pms:k in CC?(CC[k]?'Signed '+dshow(CC[k]):'Not signed'):'-',ia:IAO[k]||0,pa:n('A'),pb:n('B'),pc:n('C')})}));
-  its.forEach(x=>T.lt_itr.push({tp:r.tp,sub:x.s2,type:x.type,tag:x.tag,desc:x.td,c:x.c,cdate:x.c,cl:x.c?1:0}));
+  its.forEach(x=>T.lt_itr.push({tp:r.tp,sub:x.s2,dsc:x.disc,type:x.type,tag:x.tag,desc:x.td,c:x.c,cdate:x.c,cl:x.c?1:0}));
   const hs=H[r.tp]||[],L=[],un=a=>[...new Set(a.filter(Boolean))],ho=f=>un(hs.map(h=>h[f]&&!/^done$/i.test(h[f])?(h.part?h.part+': ':'')+h[f]:'')),cut=t=>t.length>170?t.slice(0,167)+'…':t;
   hs.forEach(h=>{h.val.forEach(v=>T.lt_valve.push({tp:r.tp,part:h.part||'-',v:v[0],n:v[1],vent:v[2]?'Yes':''}));if(h.ven)T.lt_vendor.push({tp:r.tp,part:h.part||'-',ven:h.ven});T.lt_hand.push(Object.assign({},h,{part:h.part||'-'}))});
   const ds=LTD.filter(d=>dc[d]);if(ds.length)L.push('CC-DAC signed: '+ds.map(d=>`${d} ${dc[d][0]}/${dc[d][1]}`).join(' · '));

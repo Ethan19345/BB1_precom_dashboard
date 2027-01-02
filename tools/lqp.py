@@ -305,7 +305,8 @@ data = dict(meta=meta, kpi=K, hist=hist, by_disc=by_disc, precom=precom, itrb_kp
             cc_itra=[it_row(x) for x in A if (x['sub'], x['disc']) in cck and not x['c']],
             cc_punch=[dict(sub=x['sub'], disc=x['disc'], no=x['no'], tag=x['tag'], desc=x['desc'], by=x['by'], due=x['due']) for x in PL if (x['sub'], x['disc']) in cck and x['cat'] == 'A'],
             ftp=ftp, lt=[], vm=[], walkdowns=[], itrb_week=[], cc_disc=[], punch_disc={}, precom_pie=precom_pie, ftp_detail=ftp_detail, ftp_punch=ftp_punch,
-            cls_it=[[x['sub'], x['disc'], x['tag'], x['type'], x['td'], x['sc'], x['c']] for x in IT if x['c']], cls_pl=pms.get('plc') or [])   # closed items for the pop-ups (user 02-Jan-27)
+            cls_it=[[x['sub'], x['disc'], x['tag'], x['type'], x['td'], x['sc'], x['c']] for x in IT if x['c']], cls_pl=pms.get('plc') or [],
+            dac=dict(cc={'|'.join(k): c['a'] for k, c in CCD.items() if c['a']}, pc={'|'.join(k): c['a'] for k, c in PCD.items() if c['a']}))   # closed items for the pop-ups (user 02-Jan-27)
 
 # ---------------- LQP layout (patch on the CPP config in the page) ----------------
 UD = 'Under development for LQP'
