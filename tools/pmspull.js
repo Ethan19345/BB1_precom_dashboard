@@ -19,9 +19,11 @@ function __bb1PmsPull(dry,mod){mod=mod==='LQP'?'LQP':'CPP';const M={CPP:{fac:'CP
   const IC=['SubSystemNo','SubSystemDescription','TagNo','TagDescription','DisciplineCode','CheckSheetType','CompleteDate','PlanFinish','SubContractor'];
   const itr=(await get('/api/PrecomChecksheet/LoadChecksheetOverviewSummary','SubSystemNo asc',IC)).filter(r=>r.TagNo&&ok(r.SubSystemNo)).map(r=>IC.map(k=>r[k]??null));
   say('BB1: reading the punch list...');
-  const PC=['SubSystemNo','PunchListNo','TagNo','Category','DefectDescription','ActionBy','DisciplineCode','Phase','ExpectedClearanceDate','Status'];
+  const PC=['SubSystemNo','PunchListNo','TagNo','Category','DefectDescription','ActionBy','DisciplineCode','Phase','ExpectedClearanceDate','Status','CompleteDate'];
   const plAll=(await get('/api/PrecomChecksheet/LoadPunchListSummary','SubSystemNo asc',PC)).filter(r=>r.PunchListNo&&ok(r.SubSystemNo));
   const pl=plAll.filter(r=>String(r.Status)==='0').map(r=>PC.slice(0,9).map(k=>k==='DefectDescription'?String(r[k]||'').replace(/\s+/g,' ').slice(0,200):(r[k]??null)));
+  /* closed punch, for the pop-up tables (user 02-Jan-27) */
+  const plc=plAll.filter(r=>String(r.Status)==='1').map(r=>[...PC.slice(0,8),'CompleteDate'].map(k=>k==='CompleteDate'?(r[k]?String(r[k]).slice(0,10):null):k==='DefectDescription'?String(r[k]||'').replace(/\s+/g,' ').slice(0,160):(r[k]??null)));
   const pls={};plAll.forEach(r=>{const k=r.SubSystemNo+'|'+r.DisciplineCode+'|'+String(r.Category||'').toUpperCase();const v=pls[k]=pls[k]||[0,0];v[1]++;if(String(r.Status)==='0')v[0]++});
   say('BB1: reading certificates...');
   const CC=['PrecomSubSystem','DisciplineCode','CertificateName','ActualFinishDate','PlanFinishDate'];
@@ -30,7 +32,7 @@ function __bb1PmsPull(dry,mod){mod=mod==='LQP'?'LQP':'CPP';const M={CPP:{fac:'CP
   const FC=['subSystemNo','tagNo','tagDescription','disciplineCode','progress','completeDate','planStart','planFinish'];
   const ftp=(await get('/api/SystemCompletion/LoadFTPListSummary','SubSystemNo asc',['TagNo'])).filter(r=>r.tagNo&&ok(r.subSystemNo)).map(r=>FC.map(k=>r[k]??null));
   const at=new Date(),p=n=>String(n).padStart(2,'0');
-  const out={source:'BB1 PMS live',version:2,module:mod,facility:M.fac,at:at.toISOString(),counts:{checksheets:itr.length,punch_open:pl.length,punch_all:plAll.length,certificates:ct.length,ftp_rows:ftp.length,ftps:new Set(ftp.map(r=>r[1])).size},itr,pl,pls,ct,ftp};
+  const out={source:'BB1 PMS live',version:2,module:mod,facility:M.fac,at:at.toISOString(),counts:{checksheets:itr.length,punch_open:pl.length,punch_all:plAll.length,certificates:ct.length,ftp_rows:ftp.length,ftps:new Set(ftp.map(r=>r[1])).size},itr,pl,plc,pls,ct,ftp};
   const txt=JSON.stringify(out);
   if(dry){say('BB1: test run, nothing saved');return Object.assign({bytes:txt.length},out.counts)}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));

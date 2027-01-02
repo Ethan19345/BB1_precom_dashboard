@@ -73,6 +73,7 @@ th{background:#f4f6f8;font-weight:600;font-size:12px;position:sticky;top:0;z-ind
 td.n,th.n{text-align:right}td.c,th.c{text-align:center;white-space:nowrap}tr.tot td{font-weight:700;background:#f4f6f8}
 .hl{color:var(--teal)}.scroll{max-height:520px;overflow:auto;border:1px solid var(--line)}
 .nwd{display:inline-block;background:#f59e0b;color:#000;font-weight:600;font-size:11px;padding:2px 7px;white-space:nowrap}
+.clo{color:#008000;font-weight:700}
 .certl{margin:0 0 8px;font-size:12px;color:#44505d}
 .pill{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;white-space:nowrap}
 .p-Completed{background:#d8f0df;color:#1d7a3a}.p-Delay{background:#fbdcd9;color:#b3261e}.p-In.progress,.p-In{background:#dcecf7;color:#1f5f8f}
@@ -370,7 +371,7 @@ function cell(c,r,ri){const v=c.Field?r[c.Field]:'';const f=String(c.Format||'te
 const SUMH={packages:['PKG','Packages (subsystem + discipline)'],tot:['ITR-B total','All ITR-B'],rem:['ITR-B open','ITR-B still open'],pct:['ITR-B done %','ITR-B completed, % of total'],wk:['WK plan','ITR-B planned this week'],act:['WK actual','ITR-B done this week, backlog included'],nxt:['Next WK','ITR-B planned next week'],bl:['Backlog open','Backlog ITR-B still open'],bld:['Backlog done','Backlog ITR-B done this week']};
 function tableHTML(id,rows,o){const SH=id==='precom_sum'?SUMH:{},cols=CONFIG.columns.filter(c=>c.Table===id);if(!cols.length)return'<div class="small">No columns configured for '+esc(id)+'.</div>';
  const th=cols.map(c=>{const f=String(c.Format||'');const cls=/^num|^pct/.test(f)?'n':/date/.test(f)?'c':'';return `<th class="${cls}"${SH[c.Field]?` title="${esc(SH[c.Field][1])}"`:c.Width?` style="min-width:${c.Width}px"`:''}>${esc(SH[c.Field]?SH[c.Field][0]:c.Header)}</th>`}).join('');
- const NW=rows.some(r=>r.nwd),nh=NW?'<th>Status</th>':'',nc=r=>NW?`<td>${r.nwd?`<span class="nwd">${NWT}</span>`:'Open'}</td>`:'';
+ const NW=STATC.has(id),CD=NW&&id!=='lt_itr'&&rows.some(r=>r.cl||r.cdate),nh=NW?'<th>Status</th>'+(CD?'<th class="c">Completion date (CMS)</th>':''):'',nc=r=>NW?`<td>${r.nwd?`<span class="nwd">${NWT}</span>`:r.cl?'<span class="clo">Closed</span>':'Open'}</td>`+(CD?`<td class="c">${r.cdate?esc(dshow(r.cdate)):'–'}</td>`:''):'';
  let tot='';if(o&&o.total){const tf=o.total.split(',').map(x=>x.trim());const T={};tf.forEach(f=>T[f]=rows.reduce((a,r)=>a+(+r[f]||0),0));
   if(o.total_pct){const[pf,tt,op]=o.total_pct.split(':');T[pf]=T[tt]?(T[tt]-T[op])/T[tt]:0}
   tot='<tr class="tot">'+cols.map((c,i)=>i===0?'<td>Total</td>':(c.Field in T?cell(c,T).replace('<td','<td'):'<td></td>')).join('')+'</tr>'}
@@ -410,22 +411,31 @@ function pieCall(parts,total,W=470,H=270,dk){const DA=p=>dk?` data-drill="${esc(
  return s+`<circle cx="${c}" cy="${cy}" r="${r*0.52}" fill="#fff"/><text x="${c}" y="${cy+4}" text-anchor="middle" font-size="24" font-weight="700" fill="#1f2a37">${fmt(total)}</text><text x="${c}" y="${cy+20}" text-anchor="middle" font-size="10" fill="#8a95a0">ITR-B</text></svg>`}
 /* ---------------- pop-up (Options popup=dataset,dataset; key=rowfield>popupfield; popup_titles=a|b; popup_note=field) ---------------- */
 function parseGroups(s){return Object.fromEntries(String(s||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const[d,f,v]=x.split(':');return [d.trim(),{f:(f||'').trim(),v:String(v||'').split('|').map(y=>y.trim()).filter(Boolean)}]}))}
-function popSection(d,title,rs,G,row){const nw=nwdRows(d,row),no=rs.length;if(nw.length){rs=rs.concat(nw);const t=` <span class="nwd">${nw.length} ${NWT}</span>`,g=G&&nw.some(r=>G.v.length&&!G.v.includes(r[G.f]))?{f:G.f,v:[...new Set(G.v.concat(nw.map(r=>r[G.f]||'Other')))]}:G;nw.forEach(r=>{if(G&&!r[G.f])r[G.f]='Other'});
-  return popSection(d,title,rs,g).replace(/\(\d+\)<\/h4>/,`(${no}${no?' open':''})${t}</h4>`)}
+/* every pop-up opens with the open items only; "Show all data" adds the closed ones (user 02-Jan-27) */
+let PSEC={},PSN=0;
+function popSection(d,title,rs,G,row){if(!STATC.has(d))return popSec(d,title,rs,G);const id='p'+(++PSN),nw=nwdRows(d,row).map(r=>r.no&&!r.cdate?Object.assign({},r,{cdate:((DATA.cls_pl||[]).find(x=>String(x[1]).replace(/\D/g,'').replace(/^0+/,'')===String(r.no).replace(/\D/g,'').replace(/^0+/,''))||[])[8]||''}):r),cl=clsRows(d,row,nw).concat(rs.filter(r=>r.cl));
+ PSEC[id]={d,title:String(title).replace(/^(open|pending|remaining)\s+/i,'').replace(/^./,z=>z.toUpperCase()),op:rs.filter(r=>!r.cl),nw,cl,G};return `<div class="psec" data-ps="${id}" data-cl="${cl.length}">${popDraw(id,false)}</div>`}
+function popDraw(id,all){const P=PSEC[id],cl=P.cl.slice().sort((a,b)=>String(b.cdate||'').localeCompare(String(a.cdate||''))),rs=P.op.concat(P.nw,all?cl:[]);let G=P.G;
+ if(G){rs.forEach(r=>{if(!r[G.f])r[G.f]='Other'});if(G.v.length)G={f:G.f,v:[...new Set(G.v.concat(rs.map(r=>r[G.f])))]}}
+ const sum=`(${P.op.length} open)${P.nw.length?` <span class="nwd">${P.nw.length} ${NWT}</span>`:''}${cl.length?` <span class="clo">${cl.length} Closed</span>`:''}`;
+ return rs.length?popSec(P.d,P.title,rs,G,sum):`<h4>${esc(P.title)} ${sum}</h4><div class="small">${cl.length?'None open. Click "Show all data" to list the closed ones.':'None.'}</div>`}
+function popAllBtn(){const m=$('#mbox'),S=[...m.querySelectorAll('.psec')];if(!S.length||m.querySelector('#popAll')||!S.some(x=>+x.dataset.cl))return;const b=document.createElement('button');b.id='popAll';b.className='btn sm';b.style.cssText='margin:4px 0 2px';b.textContent='Show all data';b.title='List the closed items too, with their completion date in CMS';
+ b.onclick=()=>{const all=b.dataset.on!=='1';b.dataset.on=all?'1':'';b.textContent=all?'Hide closed items':'Show all data';hideMenus();m.querySelectorAll('.psec').forEach(x=>{x.innerHTML=popDraw(x.dataset.ps,all)});popInit()};S[0].parentNode.insertBefore(b,S[0])}
+function popSec(d,title,rs,G,sum){const hd=n=>sum||`(${n})`;
  if(!rs.length)return `<h4>${esc(title)} (0)</h4><div class="small">None.</div>`;
- if(!G)return `<h4>${esc(title)} (${rs.length})</h4><div class="scroll">${tableHTML(d,rs)}</div>`;
- const vals=G.v.length?G.v:[...new Set(rs.map(r=>r[G.f]))];const cnt=v=>rs.filter(r=>r[G.f]===v&&!r.nwd).length;const shown=rs.filter(r=>vals.includes(r[G.f]));
- let h=`<h4>${esc(title)} (${shown.length})</h4><div class="chips">${vals.map(v=>`<span class="chip${cnt(v)?' on':''}" style="cursor:default">${esc(v)}: ${cnt(v)}</span>`).join('')}</div>`;
- vals.forEach(v=>{const g=rs.filter(r=>r[G.f]===v);if(!g.length)return;const go=g.filter(r=>!r.nwd),bc=['A','B','C'].map(c=>`${c} ${go.filter(r=>r.cat===c).length}`).join(' · ');
-  h+=`<h4 style="margin-top:10px;color:#1f2a37">${esc(v)} (${go.length} – ${bc})</h4><div class="scroll" style="max-height:340px">${tableHTML(d,g)}</div>`});return h}
+ if(!G)return `<h4>${esc(title)} ${hd(rs.length)}</h4><div class="scroll">${tableHTML(d,rs)}</div>`;
+ const vals=G.v.length?G.v:[...new Set(rs.map(r=>r[G.f]))],isO=r=>!r.nwd&&!r.cl,cnt=v=>rs.filter(r=>r[G.f]===v&&isO(r)).length;
+ let h=`<h4>${esc(title)} ${hd(rs.filter(r=>vals.includes(r[G.f])).length)}</h4><div class="chips">${vals.map(v=>`<span class="chip${cnt(v)?' on':''}" style="cursor:default">${esc(v)}: ${cnt(v)}</span>`).join('')}</div>`;
+ vals.forEach(v=>{const g=rs.filter(r=>r[G.f]===v);if(!g.length)return;const go=g.filter(isO),nx=g.filter(r=>r.cl).length,bc=['A','B','C'].map(c=>`${c} ${go.filter(r=>r.cat===c).length}`).join(' · ');
+  h+=`<h4 style="margin-top:10px;color:#1f2a37">${esc(v)} (${go.length}${sum?' open':''} – ${bc})${nx?` <span class="clo">${nx} Closed</span>`:''}</h4><div class="scroll" style="max-height:340px">${tableHTML(d,g)}</div>`});return h}
 function openPopup(t,row){const o=opts(t.Options);const[kf,pf]=String(o.key||'').split('>').map(x=>x.trim());const ds=String(o.popup||'').split(',').map(x=>x.trim()).filter(Boolean);const tt=String(o.popup_titles||'').split('|');
  const pct0=v=>pct(v,0);let h=`<button class="x" onclick="closePopup()">✕</button><h2>${esc(row[t['Label field']])}</h2>`;
  h+=`<div class="meta">${row.state?`<span>Status ${pill(row.state)}</span>`:''}<span>Actual progress <b>${pct0(row[t['Series / Value']])}</b></span>${o.plan?`<span>Planned <b>${pct0(row[o.plan])}</b></span>`:''}${o.date?`<span>Tentative finish <b>${esc(dshow(row[o.date]))}</b></span>`:''}${row.n2c?`<span>${MOD==='LQP'?'Plan finish':'N02 finish'} <b>${esc(dshow(row.n2c))}</b></span>`:''}${row.pic?`<span>PIC <b>${esc(row.pic)}</b></span>`:''}</div>`;
  if(o.popup_note&&row[o.popup_note])h+=`<h4>Remark / constraints</h4><div class="pre small">${esc(row[o.popup_note])}</div>`;
  const grp=parseGroups(o.popup_group);
- ds.forEach((d,i)=>{h+=popSection(d,tt[i]||d,(DATA[d]||[]).filter(r=>String(r[pf])===String(row[kf])),grp[d])});
+ ds.forEach((d,i)=>{h+=popSection(d,tt[i]||d,(DATA[d]||[]).filter(r=>String(r[pf])===String(row[kf])),grp[d],row)});
  $('#mbox').innerHTML=h;$('#modal').style.display='flex'}
-function closePopup(){$('#modal').style.display='none';hideMenus()}
+function closePopup(){PSEC={};$('#modal').style.display='none';hideMenus()}
 /* sort / filter in every pop-up table (user 25-Dec-26): ▾ in each header, same menu as the page tables; works on the shown cells, nothing is kept after closing */
 const pvKey=t=>{const x=String(t).trim();let m=/^(\d{1,2})-([A-Za-z]{3})[a-z]*-(\d{2,4})$/.exec(x);if(m){const i='janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase())/3;if(i>=0&&i%1===0)return (m[3].length===2?'20'+m[3]:m[3])+'-'+String(i+1).padStart(2,'0')+'-'+m[1].padStart(2,'0')}
  return /^-?[\d,]+(\.\d+)?\s*%?$/.test(x)?+x.replace(/[,%\s]/g,''):x};
@@ -455,7 +465,7 @@ function popMenu(tb,i,at){const P=tb._pt,m=$('#thmenu'),o=Object.keys(P.f).filte
 $('#mbox').addEventListener('click',ev=>{const b=ev.target.closest('[data-ptc]'),c=ev.target.closest('[data-ptclr]');if(b){ev.stopPropagation();popMenu(b.closest('table'),+b.dataset.ptc,b)}
  else if(c){ev.preventDefault();const tb=c.closest('.pinfo')._tb;tb._pt.f={};tb._pt.s=null;popShow(tb)}});
 $('#modal').addEventListener('scroll',()=>hideMenus());
-new MutationObserver(()=>popInit()).observe($('#mbox'),{childList:true});
+new MutationObserver(()=>{popAllBtn();popInit()}).observe($('#mbox'),{childList:true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePopup()});
 $('#modal').onclick=e=>{if(e.target.id==='modal')closePopup()};
 document.addEventListener('click',ev=>{const tr=ev.target.closest&&ev.target.closest('tr[data-pop]');if(!tr)return;const t=CONFIG.tiles.find(x=>String(x.Id)===tr.dataset.tile);const row=(t&&t._rows||[])[+tr.dataset.pop];if(row)openPopup(t,row)});
@@ -622,9 +632,11 @@ function __bb1PmsPull(dry,mod){mod=mod==='LQP'?'LQP':'CPP';const M={CPP:{fac:'CP
   const IC=['SubSystemNo','SubSystemDescription','TagNo','TagDescription','DisciplineCode','CheckSheetType','CompleteDate','PlanFinish','SubContractor'];
   const itr=(await get('/api/PrecomChecksheet/LoadChecksheetOverviewSummary','SubSystemNo asc',IC)).filter(r=>r.TagNo&&ok(r.SubSystemNo)).map(r=>IC.map(k=>r[k]??null));
   say('BB1: reading the punch list...');
-  const PC=['SubSystemNo','PunchListNo','TagNo','Category','DefectDescription','ActionBy','DisciplineCode','Phase','ExpectedClearanceDate','Status'];
+  const PC=['SubSystemNo','PunchListNo','TagNo','Category','DefectDescription','ActionBy','DisciplineCode','Phase','ExpectedClearanceDate','Status','CompleteDate'];
   const plAll=(await get('/api/PrecomChecksheet/LoadPunchListSummary','SubSystemNo asc',PC)).filter(r=>r.PunchListNo&&ok(r.SubSystemNo));
   const pl=plAll.filter(r=>String(r.Status)==='0').map(r=>PC.slice(0,9).map(k=>k==='DefectDescription'?String(r[k]||'').replace(/\s+/g,' ').slice(0,200):(r[k]??null)));
+  /* closed punch, for the pop-up tables (user 02-Jan-27) */
+  const plc=plAll.filter(r=>String(r.Status)==='1').map(r=>[...PC.slice(0,8),'CompleteDate'].map(k=>k==='CompleteDate'?(r[k]?String(r[k]).slice(0,10):null):k==='DefectDescription'?String(r[k]||'').replace(/\s+/g,' ').slice(0,160):(r[k]??null)));
   const pls={};plAll.forEach(r=>{const k=r.SubSystemNo+'|'+r.DisciplineCode+'|'+String(r.Category||'').toUpperCase();const v=pls[k]=pls[k]||[0,0];v[1]++;if(String(r.Status)==='0')v[0]++});
   say('BB1: reading certificates...');
   const CC=['PrecomSubSystem','DisciplineCode','CertificateName','ActualFinishDate','PlanFinishDate'];
@@ -633,7 +645,7 @@ function __bb1PmsPull(dry,mod){mod=mod==='LQP'?'LQP':'CPP';const M={CPP:{fac:'CP
   const FC=['subSystemNo','tagNo','tagDescription','disciplineCode','progress','completeDate','planStart','planFinish'];
   const ftp=(await get('/api/SystemCompletion/LoadFTPListSummary','SubSystemNo asc',['TagNo'])).filter(r=>r.tagNo&&ok(r.subSystemNo)).map(r=>FC.map(k=>r[k]??null));
   const at=new Date(),p=n=>String(n).padStart(2,'0');
-  const out={source:'BB1 PMS live',version:2,module:mod,facility:M.fac,at:at.toISOString(),counts:{checksheets:itr.length,punch_open:pl.length,punch_all:plAll.length,certificates:ct.length,ftp_rows:ftp.length,ftps:new Set(ftp.map(r=>r[1])).size},itr,pl,pls,ct,ftp};
+  const out={source:'BB1 PMS live',version:2,module:mod,facility:M.fac,at:at.toISOString(),counts:{checksheets:itr.length,punch_open:pl.length,punch_all:plAll.length,certificates:ct.length,ftp_rows:ftp.length,ftps:new Set(ftp.map(r=>r[1])).size},itr,pl,plc,pls,ct,ftp};
   const txt=JSON.stringify(out);
   if(dry){say('BB1: test run, nothing saved');return Object.assign({bytes:txt.length},out.counts)}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));
@@ -668,8 +680,17 @@ const GSK={},GSD={};if(GSCC&&Array.isArray(GSCC.rows))GSCC.rows.forEach(a=>{cons
 const PCS=(GSCC&&GSCC.pc)||{},CERT=(GSCC&&GSCC.cert)||{};let NWD={};const NWT='Done. Not WD yet',cKey=r=>(/^CPPT-/.test(r.sub)?r.sub:'CPPT-'+String(r.sub).replace('.','-'))+'|'+r.disc;
 function nwdBuild(IT,PL){NWD={};const I={},OP=new Set(PL.map(x=>String(x.no).replace(/\D/g,'').replace(/^0+/,'')));IT.forEach(x=>{if(x.c){const k=(x.type.endsWith('-A')?'CC|':'PC|')+x.sub+'|'+x.disc;if(CERT[k])(I[k]=I[k]||[]).push(x)}});
  Object.entries(CERT).forEach(([k,c])=>{const na=new Set((c.na||[]).map(a=>a.join('|'))),lim=c.d;
-  NWD[k]={it:(I[k]||[]).filter(x=>na.has(x.tag+'|'+x.type)||x.c>lim).map(x=>({nwd:1,tag:x.tag,type:x.type,csdesc:CSD[x.type]||'',desc:x.td,subc:x.sc,plan:x.p})),
+  NWD[k]={it:(I[k]||[]).filter(x=>na.has(x.tag+'|'+x.type)||x.c>lim).map(x=>({nwd:1,cdate:x.c,tag:x.tag,type:x.type,csdesc:CSD[x.type]||'',desc:x.td,subc:x.sc,plan:x.p})),
    pl:(c.pl||[]).filter(a=>!OP.has(String(a[0]).replace(/\D/g,'').replace(/^0+/,''))).map(a=>({nwd:1,no:a[0],cat:a[1],tag:a[2],desc:a[3],by:a[4],phase:a[5],pcat:pcatJ(a[5])}))}})}
+/* Pop-ups list every item, finished ones marked "Closed" in green (user 02-Jan-27). DATA keeps only the open items (counts and KPIs do not change); the closed ones are looked up when a pop-up opens:
+   DATA.cls_it = completed ITR [sub,disc,tag,type,desc,subcontractor,date], DATA.cls_pl = closed punch [sub,no,tag,cat,desc,by,disc,phase,date] */
+const CLI=c=>x=>x[3].endsWith(c),CLS={cc_itra:['it',CLI('-A')],pc_itra:['it',CLI('-A')],pc_itrb:['it',CLI('-B')],cc_punch:['pl',x=>x.cat==='A'],pc_punch:['pl',x=>x.pcat==='MDR punch'||x.pcat==='Construction punch'],pc_pab:['pl',x=>x.cat==='A'||x.cat==='B'],ftp_punch:['pl',()=>true],lt_punch:['pl',()=>true]};
+const STATC=new Set([...Object.keys(CLS),'lt_itr']);
+function clsRows(d,row,nw){const C=CLS[d];if(!C||!row)return [];const k0=s=>/^[A-Z]/.test(s)?s:'CPPT-'+String(s).replace('.','-');
+ const K=new Set(d==='ftp_punch'?(DATA.ftp_detail||[]).filter(r=>r.ftp===row.no).map(r=>r.sub+'|'+r.disc):d==='lt_punch'?(DATA.lt_dac||[]).filter(r=>r.tp===row.tp).map(r=>k0(r.sub)+'|'+r.disc):row.disc?[k0(row.sub)+'|'+row.disc]:[]);if(!K.size)return [];
+ if(C[0]==='it'){const S=new Set(nw.map(r=>r.tag+'|'+r.type));return (DATA.cls_it||[]).filter(x=>K.has(x[0]+'|'+x[1])&&C[1](x)&&!S.has(x[2]+'|'+x[3])).map(x=>({cl:1,cdate:x[6],sub:x[0],disc:x[1],tag:x[2],type:x[3],csdesc:CSD[x[3]]||'',desc:x[4],subc:x[5]}))}
+ const pn=n=>String(n).replace(/\D/g,'').replace(/^0+/,''),S=new Set(nw.map(r=>pn(r.no))),sh=s=>d[0]==='p'||d==='ftp_punch'?s:s.replace(/^CPPT-(\d+)-(\d+)$/,'$1.$2');
+ return (DATA.cls_pl||[]).filter(x=>K.has(x[0]+'|'+x[6])&&!S.has(pn(x[1]))).map(x=>({cl:1,cdate:x[8]||'',sub:sh(x[0]),no:x[1],tag:x[2],cat:String(x[3]||'').toUpperCase(),desc:x[4],by:x[5],disc:x[6],phase:x[7]||'',pcat:pcatJ(x[7])})).filter(C[1])}
 const NWDS={cc_itra:['CC|','it'],pc_itra:['CC|','it'],cc_punch:['CC|','pl'],pc_punch:['CC|','pl'],pc_itrb:['PC|','it'],pc_pab:['PC|','pl']};
 const nwdRows=(d,r)=>{const m=MOD==='CPP'&&NWDS[d]&&r&&r.disc&&NWD[m0(d)+cKey(r)];return m?m[NWDS[d][1]]:[]},m0=d=>NWDS[d][0];
 const certLine=(st,r)=>{const c=MOD==='CPP'&&r&&r.disc&&CERT[st+cKey(r)];return c?`<div class="certl">${st==='CC|'?'CC':'PC'}-DAC partial certificate <b>${esc(c.f)}</b>, signed ${esc(dshow(c.d))}${c.note?'. Also on the certificate: <b>'+esc(c.note)+'</b>':''}</div>`:''};
@@ -732,6 +753,7 @@ function applyLive(L){if(!L.module||L.module==='CPP')LASTLIVE=L;blUnsplit();
  const csd=t=>CSD[t]||'';
  /* Pre-Com rows: ITR-B (PTSCMC) total / open, PC-DAC status */
  const PCD={};CT.filter(c=>/PC-DAC$/.test(c.name)).forEach(c=>{const k=kk(c.sub,c.disc);if(!(k in PCD)||(c.a&&!PCD[k]))PCD[k]=c.a});Object.entries(PCS).forEach(([k,v])=>{PCD[k]=v[1]||PCD[k]||''});nwdBuild(IT,PL);
+ DATA.cls_it=IT.filter(x=>x.c).map(x=>[x.sub,x.disc,x.tag,x.type,x.td,x.sc,x.c]);DATA.cls_pl=L.plc||[];
  const dfmt=s=>s?dshow(s):'';
  DATA.precom.forEach(r=>{const k=kk(r.sub,r.disc),b=IB[k]||[],pl=PK[k]||[];const pt=b.filter(x=>x.sc==='PTSCMC');if(pt.length){r.tot=pt.length;r.rem=pt.filter(x=>!x.c).length}
   const op=b.filter(x=>!x.c).length,last=b.filter(x=>x.c).map(x=>x.c).sort().pop()||'',pa=pl.filter(x=>x.cat==='A').length,pb=pl.filter(x=>x.cat==='B').length;
@@ -832,7 +854,7 @@ const idbGet=async k=>{try{const db=await IDB();return await new Promise((r,j)=>
    Issues = construction (CC-DAC Piping / Mechanical / Instrument, open punch, P05-A, hydrotest, reinstatement, piping punch), instrument valves (blue note not Done), vendor package. */
 const LTD=['Piping','Mechanical','Instrument'],LTAB={lt_dac:[['Subsystem','sub'],['Discipline','disc'],['CC-DAC (Google Sheet)','gs'],['Actual','act','date'],['CC-DAC in PMS','pms'],['ITR-A open','ia','num'],['Punch A open','pa','num_red'],['Punch B open','pb','num'],['Punch C open','pc','num']],
  lt_punch:[['Cat.','cat'],['Subsystem','sub'],['Group','pcat'],['Phase','phase'],['Punch no','no'],['Tag','tag'],['Defect','desc','small',300],['Action by','by'],['Clearance','due','date']],
- lt_itr:[['Subsystem','sub'],['Type','type'],['Tag','tag'],['Description','desc','small'],['Signed off','c','date'],['Status','st','pill']],
+ lt_itr:[['Subsystem','sub'],['Type','type'],['Tag','tag'],['Description','desc','small'],['Signed off','c','date']],
  lt_valve:[['Part','part'],['Valve','v'],['Remaining issue','n'],['Venting point','vent']],
  lt_vendor:[['Part','part'],['Vendor package / punch','ven','small',520]],
  lt_hand:[['Part','part'],['Leak test plan','plan','small',140],['Hydrotest','ht','small',120],['Reinstatement','rein','small',210],['Piping punch','pun','small',150],['Piping DAC','pdac','small',130],['MEC DAC','mdac','small',130],['Remark','rem','small',130]]};
@@ -873,7 +895,7 @@ function applyLT(IT,PL,CT){if(!LTGS||!Array.isArray(DATA.lt))return;ltLayout();
    if(!(k in CC)&&!a&&!pl.length)return;const st=a?gsStatus({wd:a[2],cc:a[3]}).replace(/\.$/,''):'Not in the sheet',sg=/Completed|Partial/.test(st);
    if(k in CC||a){const z=dc[d]=dc[d]||[0,0];z[1]++;if(sg)z[0]++}
    const n=c=>pl.filter(x=>x.cat===c).length;T.lt_dac.push({tp:r.tp,sub:s,disc:d,gs:st,act:sg&&a?a[4]:'',pms:k in CC?(CC[k]?'Signed '+dshow(CC[k]):'Not signed'):'-',ia:IAO[k]||0,pa:n('A'),pb:n('B'),pc:n('C')})}));
-  its.forEach(x=>T.lt_itr.push({tp:r.tp,sub:x.s2,type:x.type,tag:x.tag,desc:x.td,c:x.c,st:x.c?'Completed':'Open'}));
+  its.forEach(x=>T.lt_itr.push({tp:r.tp,sub:x.s2,type:x.type,tag:x.tag,desc:x.td,c:x.c,cdate:x.c,cl:x.c?1:0}));
   const hs=H[r.tp]||[],L=[],un=a=>[...new Set(a.filter(Boolean))],ho=f=>un(hs.map(h=>h[f]&&!/^done$/i.test(h[f])?(h.part?h.part+': ':'')+h[f]:'')),cut=t=>t.length>170?t.slice(0,167)+'…':t;
   hs.forEach(h=>{h.val.forEach(v=>T.lt_valve.push({tp:r.tp,part:h.part||'-',v:v[0],n:v[1],vent:v[2]?'Yes':''}));if(h.ven)T.lt_vendor.push({tp:r.tp,part:h.part||'-',ven:h.ven});T.lt_hand.push(Object.assign({},h,{part:h.part||'-'}))});
   const ds=LTD.filter(d=>dc[d]);if(ds.length)L.push('CC-DAC signed: '+ds.map(d=>`${d} ${dc[d][0]}/${dc[d][1]}`).join(' · '));
