@@ -939,7 +939,7 @@ function tileHTML(t){const o=opts(t.Options),ds=t.Dataset;const st=s=>`style="${
   if(chipFields(t).length){r=groupSum(chipFilter(t,r),lf,se.map(s=>s.f)).sort((a,b)=>sortLab(a[lf],b[lf]))}
   const leg=`<div class="legend">${se.map(s=>`<span><i style="background:${s.c}"></i>${esc(s.n)}: ${fmt(r.reduce((a,x)=>a+(+x[s.f]||0),0))}</span>`).join('')}</div>`;
   const lab=r.map(x=>x[lf]),ser=se.map(s=>({n:s.n,c:s.c,v:r.map(x=>x[s.f])}));return ch+leg+(t.Type==='vbars'?vbars(lab,ser,258,tileW(t.Id,560)):hbars(lab,ser))}
- case'status':{const K=DATA.kpi;const gn=Object.fromEntries(String(o.groups||'').split('|').map(x=>{const i=x.indexOf(':');return [x.slice(0,i).trim(),x.slice(i+1).trim()]}));
+ case'status':{const K=subK();const gn=Object.fromEntries(String(o.groups||'').split('|').map(x=>{const i=x.indexOf(':');return [x.slice(0,i).trim(),x.slice(i+1).trim()]}));
   const rowsN=[...new Set(CONFIG.cards.map(c=>+c.Row))].sort((a,b)=>a-b);
   return rowsN.map(n=>`<div class="sgrp">${gn[n]?`<div class="gh">${esc(gn[n])}</div>`:''}<div class="row" style="--n:${CONFIG.cards.filter(c=>+c.Row===n).length}">`+CONFIG.cards.filter(c=>+c.Row===n).map(c=>`<div class="stt${n===1&&/^CC-DAC/i.test(c.Label)&&MOD==='CPP'?' lnk" data-ccwk="1" title="Click: CC-DAC Plan with all target CC-DACs of this week, signed or not':''}"><div class="l">${esc(c.Label)}</div><div class="v">${tplv(c.Value,K)}</div><div class="d">${tpl(c.Sub,K)}</div>${subNote(c)}</div>`).join('')+'</div></div>').join('')}
  case'kpis':{const K=DATA.kpi,rowsN=(o.rows||'1,2').split(',').map(x=>+x);
@@ -1472,6 +1472,13 @@ function xSplit(v){const n=x=>x.toLowerCase().replace(/[^a-z0-9]/g,''),l0=[...ne
 let SUBC=null;
 function subOwn(){const L=LASTLIVE;if(SUBC&&SUBC.L===L)return SUBC;const m={A:{},B:{},S:{}},T={};L.itr.forEach(a=>{const c=a[8]||'Not assigned',k=a[0]+'|'+a[4],t=/-A$/.test(a[5])?'A':/-B$/.test(a[5])?'B':'';if(!t)return;[[m[t],k],[m.S,a[0]]].forEach(([o,i])=>(o[i]=o[i]||new Set()).add(c));if(t==='B'){const x=T[c]=T[c]||[0,0];x[1]++;if(a[6])x[0]++}});
  const own=(o,k)=>{const x=o[k];return !x?'':x.has('PTSCMC')?'PTSCMC':[...x].sort()[0]};return SUBC={L,m,T,own}}
+/* groups left out of the This week / Overall cards for now, in the lines and in the totals (user 02-Jan-27); '' = no ITR in PMS. Empty the list to bring them back */
+const SUBX=['','POS'];
+function subK(){const K=Object.assign({},DATA.kpi);if(MOD!=='CPP'||!LASTLIVE||!SUBX.length)return K;const {m,own}=subOwn(),L=LASTLIVE,ck=r=>'CPPT-'+String(r.sub).replace('.','-')+'|'+r.disc,ok=(o,k)=>!SUBX.includes(own(o,k)),n=(l,f)=>l.filter(f).length;
+ const cc=(DATA.cc||[]).filter(r=>ok(m.A,ck(r)));K.cc_a=n(cc,ccWk);K.cc_t=n(cc,ccTg);
+ const g=Object.entries(GSK).filter(([k])=>!/^CPPT-0?0-/.test(k)&&ok(m.A,k)).map(x=>x[1]);if(g.length){K.cc_full=n(g,v=>/^(DAC|CSSC) Completed/.test(v));K.cc_partial=n(g,v=>/^Partial/.test(v));K.cc_signed=K.cc_full+K.cc_partial;K.cc_keys=g.length;K.cc_pct=K.cc_signed/g.length}
+ const P={};DATA.precom.forEach(r=>P[r.sub+'|'+r.disc]=r.pcdac);const pc=L.ct.filter(c=>/PC-DAC$/.test(c[2])&&ok(m.B,c[0]+'|'+c[1])),pd=pc.filter(c=>(PCS[c[0]+'|'+c[1]]||[])[1]||c[3]);K.pc_t=pc.length;K.pc_a=pd.length;K.pc_pct=pc.length?pd.length/pc.length:0;K.pc_full=n(pd,c=>P[c[0]+'|'+c[1]]==='Full');K.pc_partial=K.pc_a-K.pc_full;
+ [['cssc','CSSC'],['rfc','RFC']].forEach(([k,c])=>{const l=L.ct.filter(y=>y[2]===c&&ok(m.S,y[0]));K[k+'_t']=l.length;K[k+'_a']=n(l,y=>y[3]);K[k+'_pct']=l.length?K[k+'_a']/l.length:0});return K}
 function subNote(c){if(MOD!=='CPP'||!LASTLIVE)return '';const v=String(c.Value),{m,T,own}=subOwn(),L=LASTLIVE,N={},add=(w,d,n)=>{const x=N[w]=N[w]||[0,0];x[0]+=d;x[1]+=n},ck=r=>'CPPT-'+String(r.sub).replace('.','-')+'|'+r.disc,ct=n=>L.ct.filter(y=>n.test(y[2]));let none='',tip='Packages shared with PTSCMC are counted under PTSCMC.';
  if(v.includes('{cc_a}')){none='No ITR-A';(DATA.cc||[]).forEach(r=>{const d=ccWk(r)?1:0,t=ccTg(r)?1:0;if(d||t)add(own(m.A,ck(r)),d,t)})}
  else if(v.includes('{cc_signed')){none='No ITR-A';Object.entries(GSK).filter(([k])=>!/^CPPT-0?0-/.test(k)).forEach(([k,s])=>add(own(m.A,k),/^(DAC|CSSC) Completed|^Partial/.test(s)?1:0,1))}
@@ -1482,7 +1489,7 @@ function subNote(c){if(MOD!=='CPP'||!LASTLIVE)return '';const v=String(c.Value),
  else if(v.includes('{itrb_t}')){tip='ITR-B done this week. Only PTSCMC has a weekly target.';const q={};(DATA.itrb_kpi||[]).forEach(x=>{q[x.subc]=(q[x.subc]||0)+(+x.act||0)});return box(Object.keys(T),w=>w==='PTSCMC'?`${fmt(q[w]||0)} / ${fmt(DATA.kpi.itrb_t)}`:`${fmt(q[w]||0)} done`)}
  else return '';
  return box(Object.keys(N),w=>`${fmt(N[w][0])} / ${fmt(N[w][1])}`);
- function box(ks,f){const o=w=>w==='PTSCMC'?0:w===''?9:w==='McPEC'?1:2;return `<div class="scn" title="${esc(tip)}">${ks.sort((a,b)=>o(a)-o(b)||a.localeCompare(b)).map(w=>`<span>${esc(w||none)} <b>${f(w)}</b></span>`).join('')}</div>`}}
+ function box(ks,f){const o=w=>w==='PTSCMC'?0:w===''?9:w==='McPEC'?1:2;return `<div class="scn" title="${esc(tip)}">${ks.filter(w=>!SUBX.includes(w)).sort((a,b)=>o(a)-o(b)||a.localeCompare(b)).map(w=>`<span>${esc(w||none)} <b>${f(w)}</b></span>`).join('')}</div>`}}
 /* Export Report = PTSCMC scope only (user 02-Jan-27): other subcontractors (McPEC, POS) are shown on the dashboard for information, never in the report.
    CC-DAC counts when the package has PTSCMC ITR-A, PC-DAC / skyline when it has PTSCMC ITR-B, CSSC / RFC when the subsystem has any PTSCMC ITR; McPEC punch is left out */
 function xScope(L){const A=new Set(),B={},S=new Set(),K=Object.assign({},DATA.kpi),R0=DATA.rundown,R=Object.assign({},R0,{tot:Object.assign({},R0.tot),cum:Object.assign({},R0.cum)});
