@@ -371,7 +371,7 @@ function cell(c,r,ri){const v=c.Field?r[c.Field]:'';const f=String(c.Format||'te
 const SUMH={packages:['PKG','Packages (subsystem + discipline)'],tot:['ITR-B total','All ITR-B'],rem:['ITR-B open','ITR-B still open'],pct:['ITR-B done %','ITR-B completed, % of total'],wk:['WK plan','ITR-B planned this week'],act:['WK actual','ITR-B done this week, backlog included'],nxt:['Next WK','ITR-B planned next week'],bl:['Backlog open','Backlog ITR-B still open'],bld:['Backlog done','Backlog ITR-B done this week']};
 function tableHTML(id,rows,o){const SH=id==='precom_sum'?SUMH:{},cols=CONFIG.columns.filter(c=>c.Table===id);if(!cols.length)return'<div class="small">No columns configured for '+esc(id)+'.</div>';
  const th=cols.map(c=>{const f=String(c.Format||'');const cls=/^num|^pct/.test(f)?'n':/date/.test(f)?'c':'';return `<th class="${cls}"${SH[c.Field]?` title="${esc(SH[c.Field][1])}"`:c.Width?` style="min-width:${c.Width}px"`:''}>${esc(SH[c.Field]?SH[c.Field][0]:c.Header)}</th>`}).join('');
- const NW=STATC.has(id),CD=NW&&id!=='lt_itr'&&rows.some(r=>r.cl||r.cdate),nh=NW?'<th>Status</th>'+(CD?'<th class="c">Completion date (CMS)</th>':''):'',nc=r=>NW?`<td>${r.nwd?`<span class="nwd">${NWT}</span>`:r.cl?'<span class="clo">Closed</span>':'Open'}</td>`+(CD?`<td class="c">${r.cdate?esc(dshow(r.cdate)):'–'}</td>`:''):'';
+ const NW=STATC.has(id),CD=NW&&id!=='lt_itr',nh=NW?'<th>Status</th>'+(CD?'<th class="c">Completion date (CMS)</th>':''):'',nc=r=>NW?`<td>${r.nwd?`<span class="nwd">${NWT}</span>`:r.cl?'<span class="clo">Closed</span>':'Open'}</td>`+(CD?`<td class="c">${r.cdate?esc(dshow(r.cdate)):'–'}</td>`:''):'';
  let tot='';if(o&&o.total){const tf=o.total.split(',').map(x=>x.trim());const T={};tf.forEach(f=>T[f]=rows.reduce((a,r)=>a+(+r[f]||0),0));
   if(o.total_pct){const[pf,tt,op]=o.total_pct.split(':');T[pf]=T[tt]?(T[tt]-T[op])/T[tt]:0}
   tot='<tr class="tot">'+cols.map((c,i)=>i===0?'<td>Total</td>':(c.Field in T?cell(c,T).replace('<td','<td'):'<td></td>')).join('')+'</tr>'}
@@ -854,7 +854,7 @@ const idbGet=async k=>{try{const db=await IDB();return await new Promise((r,j)=>
    Issues = construction (CC-DAC Piping / Mechanical / Instrument, open punch, P05-A, hydrotest, reinstatement, piping punch), instrument valves (blue note not Done), vendor package. */
 const LTD=['Piping','Mechanical','Instrument'],LTAB={lt_dac:[['Subsystem','sub'],['Discipline','disc'],['CC-DAC (Google Sheet)','gs'],['Actual','act','date'],['CC-DAC in PMS','pms'],['ITR-A open','ia','num'],['Punch A open','pa','num_red'],['Punch B open','pb','num'],['Punch C open','pc','num']],
  lt_punch:[['Cat.','cat'],['Subsystem','sub'],['Group','pcat'],['Phase','phase'],['Punch no','no'],['Tag','tag'],['Defect','desc','small',300],['Action by','by'],['Clearance','due','date']],
- lt_itr:[['Subsystem','sub'],['Type','type'],['Tag','tag'],['Description','desc','small'],['Signed off','c','date']],
+ lt_itr:[['Subsystem','sub'],['Type','type'],['Tag','tag'],['Description','desc','small'],['Completion date (CMS)','c','date']],
  lt_valve:[['Part','part'],['Valve','v'],['Remaining issue','n'],['Venting point','vent']],
  lt_vendor:[['Part','part'],['Vendor package / punch','ven','small',520]],
  lt_hand:[['Part','part'],['Leak test plan','plan','small',140],['Hydrotest','ht','small',120],['Reinstatement','rein','small',210],['Piping punch','pun','small',150],['Piping DAC','pdac','small',130],['MEC DAC','mdac','small',130],['Remark','rem','small',130]]};
